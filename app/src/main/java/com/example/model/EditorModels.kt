@@ -295,13 +295,12 @@ enum class LayerBlendMode(val label: String) {
 data class LayerEffectStyle(
     val strokeColorArgb: Long = 0xFFFFFFFFL,
     val strokeWidth: Float = 0f,
-    val shadowEnabled: Boolean = false,
-    val shadowColorArgb: Long = 0xAA000000L,
-    val shadowRadius: Float = 8f,
-    val shadowAngleDeg: Float = 0f,
-    val shadowDistance: Float = 0f
+    val glowEnabled: Boolean = false,
+    val glowColorArgb: Long = 0xFFFDFF57L,
+    val glowSpread: Float = 26f,
+    val glowSize: Float = 20f
 ) {
-    fun hasEffects(): Boolean = strokeWidth > 0.01f || shadowEnabled
+    fun hasEffects(): Boolean = strokeWidth > 0.01f || glowEnabled
 }
 
 @Serializable
@@ -463,11 +462,10 @@ data class TextLayer(
     val colorArgb: Long = 0xFFFFFFFF,
     val strokeColorArgb: Long = 0xFF000000,
     val strokeWidth: Float = 0f,
-    val shadowEnabled: Boolean = false,
-    val shadowColorArgb: Long = 0xAA000000,
-    val shadowRadius: Float = 8f,
-    val shadowAngleDeg: Float = 0f,
-    val shadowDistance: Float = 0f,
+    val glowEnabled: Boolean = false,
+    val glowColorArgb: Long = 0xFFFDFF57,
+    val glowSpread: Float = 26f,
+    val glowSize: Float = 20f,
     val letterSpacing: Float = 0f,
     val align: TextAlignOption = TextAlignOption.CENTER,
     val isBold: Boolean = false,
@@ -496,11 +494,10 @@ data class TextLayer(
         get() = LayerEffectStyle(
             strokeColorArgb = strokeColorArgb,
             strokeWidth = strokeWidth,
-            shadowEnabled = shadowEnabled,
-            shadowColorArgb = shadowColorArgb,
-            shadowRadius = shadowRadius,
-            shadowAngleDeg = shadowAngleDeg,
-            shadowDistance = shadowDistance
+            glowEnabled = glowEnabled,
+            glowColorArgb = glowColorArgb,
+            glowSpread = glowSpread,
+            glowSize = glowSize
         )
 
     override fun withBaseTransform(
@@ -545,11 +542,10 @@ data class TextLayer(
         fillStyle = fillStyle,
         strokeColorArgb = effectStyle.strokeColorArgb,
         strokeWidth = effectStyle.strokeWidth,
-        shadowEnabled = effectStyle.shadowEnabled,
-        shadowColorArgb = effectStyle.shadowColorArgb,
-        shadowRadius = effectStyle.shadowRadius,
-        shadowAngleDeg = effectStyle.shadowAngleDeg,
-        shadowDistance = effectStyle.shadowDistance
+        glowEnabled = effectStyle.glowEnabled,
+        glowColorArgb = effectStyle.glowColorArgb,
+        glowSpread = effectStyle.glowSpread,
+        glowSize = effectStyle.glowSize
     )
 
     fun withTextWrapWidth(wrapWidthNorm: Float?): TextLayer = copy(wrapWidthNorm = wrapWidthNorm)

@@ -792,7 +792,6 @@ fun CropToolPanel(
 
 private enum class TextSubOption {
     NONE,
-    SHADOW,
     STROKE
 }
 
@@ -857,7 +856,7 @@ fun TextToolPanel(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Font | Shadow | Stroke | B | Aa | Italic | Pill | New (no Size row here — Size lives inside Font tab)
+                // Font | Stroke | B | Aa | Italic | Pill (no Size row here — Size lives inside Font tab)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -873,23 +872,6 @@ fun TextToolPanel(
                 Spacer(Modifier.width(4.dp))
                 Text(activeFont?.displayName?.take(10) ?: "Font", maxLines = 1)
             }
-
-            FilterChip(
-                selected = activeStyle.shadowEnabled || activeSubOption == TextSubOption.SHADOW,
-                onClick = {
-                    if (!activeStyle.shadowEnabled) {
-                        onUpdateTextLayer { it.copy(shadowEnabled = true) }
-                        activeSubOption = TextSubOption.SHADOW
-                    } else if (activeSubOption != TextSubOption.SHADOW) {
-                        activeSubOption = TextSubOption.SHADOW
-                    } else {
-                        onUpdateTextLayer { it.copy(shadowEnabled = false) }
-                        activeSubOption = TextSubOption.NONE
-                    }
-                },
-                label = { Text("Shadow") },
-                modifier = Modifier.testTag("text_shadow_chip")
-            )
 
             FilterChip(
                 selected = activeStyle.strokeWidth > 0f || activeSubOption == TextSubOption.STROKE,
@@ -936,36 +918,8 @@ fun TextToolPanel(
             )
         }
 
-        // Contextual Slider when Shadow or Stroke is active
+        // Contextual Slider when Stroke is active
         when (activeSubOption) {
-            TextSubOption.SHADOW -> {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Shadow Radius: ${activeStyle.shadowRadius.roundToInt()}",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        TextButton(onClick = {
-                            onUpdateTextLayer { it.copy(shadowEnabled = false) }
-                            activeSubOption = TextSubOption.NONE
-                        }) {
-                            Text("Off")
-                        }
-                    }
-                    Slider(
-                        value = activeStyle.shadowRadius.coerceIn(1f, 28f),
-                        onValueChange = { r -> onUpdateTextLayerTransient { it.copy(shadowEnabled = true, shadowRadius = r) } },
-                        onValueChangeFinished = onEndTransaction,
-                        valueRange = 1f..28f,
-                        modifier = Modifier.testTag("text_shadow_slider")
-                    )
-                }
-            }
             TextSubOption.STROKE -> {
                 Column(
                     modifier = Modifier.fillMaxWidth(),

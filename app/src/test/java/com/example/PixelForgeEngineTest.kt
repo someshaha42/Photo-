@@ -1330,17 +1330,17 @@ class PixelForgeEngineTest {
             assertTrue(vm.showLayersDrawer.value)
             assertTrue(vm.isZoomMode.value)
 
-            // Re-select and apply Filter styles (Blend, Shadow synced to TextLayer, Opacity, Fill Color)
+            // Re-select and apply Filter styles (Blend, Glow synced to TextLayer, Opacity, Fill Color)
             vm.selectLayer(textId)
             vm.setSelectedLayerBlendMode(LayerBlendMode.SCREEN)
             vm.updateSelectedLayerEffectStyle({
                 it.copy(
                     strokeWidth = 6f,
                     strokeColorArgb = 0xFF000000L,
-                    shadowEnabled = true,
-                    shadowRadius = 8f,
-                    shadowAngleDeg = 135f,
-                    shadowDistance = 12f
+                    glowEnabled = true,
+                    glowColorArgb = 0xFFFDFF57L,
+                    glowSpread = 26f,
+                    glowSize = 20f
                 )
             }, transient = false)
             vm.setSelectedLayerOpacity(0.85f)
@@ -1365,9 +1365,10 @@ class PixelForgeEngineTest {
             assertFalse(vm.isCornerPinAddPointMode.value)
             assertEquals(LayerBlendMode.SCREEN, t.blendMode)
             assertEquals(6f, t.strokeWidth, 0.01f)
-            assertTrue(t.shadowEnabled)
-            assertEquals(135f, t.shadowAngleDeg, 0.01f)
-            assertEquals(12f, t.shadowDistance, 0.01f)
+            assertTrue(t.glowEnabled)
+            assertEquals(0xFFFDFF57L, t.glowColorArgb)
+            assertEquals(26f, t.glowSpread, 0.01f)
+            assertEquals(20f, t.glowSize, 0.01f)
             assertEquals(0xFF00E5FFL, t.fillStyle.fillColorArgb)
             assertEquals(0.05f, t.liveCrop.left, 0.001f)
             assertEquals(0.15f, t.cornerPin.puppetPins.first().dx, 0.001f)

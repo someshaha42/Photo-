@@ -314,9 +314,7 @@ fun EditorScreen(
                     contentColor = Color.White,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .detectUnconsumedTap(key = "topbar_empty") {
-                            viewModel.dismissAllOverlaysAndSelection()
-                        }
+                        .pointerInput(Unit) { detectTapGestures { } }
                 ) {
                 Column(
                     modifier = Modifier
@@ -658,9 +656,7 @@ fun EditorScreen(
                     rootOriginInRoot = coords.positionInRoot()
                 }
                 .detectUnconsumedTap(key = "editor_theme_bg") {
-                    if (!isCreatorViewActive) {
-                        viewModel.dismissAllOverlaysAndSelection()
-                    }
+                    viewModel.onEmptyCanvasAreaTapped()
                 }
                 .testTag("editor_root_theme_background")
         ) {
@@ -726,7 +722,7 @@ fun EditorScreen(
                         },
                         onSelectLayer = { viewModel.selectLayer(it) },
                         onLayerTapped = { viewModel.onCanvasLayerTapped(it) },
-                        onEmptyCanvasTap = { viewModel.dismissAllOverlaysAndSelection() },
+                        onEmptyCanvasTap = { viewModel.onEmptyCanvasAreaTapped() },
                         onDeleteLayer = { viewModel.deleteLayer(it) },
                         onTransformLayer = { id, dx, dy, sc, rot, sx, sy ->
                             viewModel.transformLayerTransient(id, dx, dy, sc, rot, sx, sy)
@@ -798,7 +794,12 @@ fun EditorScreen(
                 }
 
                 // Bottom Dock Area: Layer Strip (when closed) OR Docked Scrollable Option Panel (when open) + Bottom Tool Bar
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pointerInput(Unit) { detectTapGestures { } }
+                        .testTag("bottom_dock_area")
+                ) {
                     // Always-visible Horizontal Layer Strip whenever NO tool option panel is open
                     AnimatedVisibility(
                         visible = activeToolDrawer == ToolDrawerTab.NONE && !isCreatorViewActive,

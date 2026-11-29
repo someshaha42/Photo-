@@ -2,6 +2,7 @@ package com.example.fonts
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -33,7 +34,7 @@ data class GlyphCacheKey(
     val strokeWidth: Float,
     val isBold: Boolean,
     val isItalic: Boolean,
-    val shadowEnabled: Boolean
+    val glowEnabled: Boolean
 )
 
 data class CachedGlyph(
@@ -203,15 +204,6 @@ class FontRenderEngine(private val context: Context) {
                 this.color = android.graphics.Color.WHITE
                 this.alpha = layerAlpha
             }
-            if (layer.shadowEnabled) {
-                val scaleRatio = effectiveFontSizePx / 36f
-                val radius = (layer.shadowRadius.coerceAtLeast(1f) * scaleRatio).coerceIn(1f, 120f)
-                val distPx = (layer.shadowDistance.coerceIn(0f, 64f) * scaleRatio).coerceIn(0f, 120f)
-                val angleRad = Math.toRadians(layer.shadowAngleDeg.toDouble())
-                val dx = (kotlin.math.cos(angleRad) * distPx).toFloat().coerceIn(-120f, 120f)
-                val dy = (kotlin.math.sin(angleRad) * distPx).toFloat().coerceIn(-120f, 120f)
-                setShadowLayer(radius, dx, dy, layer.shadowColorArgb.toInt())
-            }
         }
     }
 
@@ -327,6 +319,40 @@ class FontRenderEngine(private val context: Context) {
                     .roundToInt().coerceIn(0, 255)
             }
             canvas.drawRoundRect(pillRect, effectiveFontSizePx * 0.35f, effectiveFontSizePx * 0.35f, pillPaint)
+        }
+
+        if (layer.glowEnabled && android.graphics.Color.alpha(layer.glowColorArgb.toInt()) > 0) {
+            val scaleRatio = (effectiveFontSizePx / 36f).coerceAtLeast(0.25f)
+            val spreadRatio = layer.glowSpread.coerceIn(0f, 100f) / 100f
+            val glowColorInt = layer.glowColorArgb.toInt()
+            val glowAlpha = ((android.graphics.Color.alpha(glowColorInt) / 255f) * layer.opacity * 255f)
+                .roundToInt().coerceIn(0, 255)
+            val glowSpreadW = spreadRatio * 22f * scaleRatio
+            val glowBlurRad = (layer.glowSize.coerceIn(0f, 100f) * 0.55f * scaleRatio + 2f * scaleRatio)
+                .coerceIn(1.5f, 110f)
+            val glowPaint = TextPaint(textPaint).apply {
+                if (!isPureColorEmojiFont) {
+                    color = glowColorInt
+                    alpha = glowAlpha
+                    if (glowSpreadW > 0.5f) {
+                        style = Paint.Style.FILL_AND_STROKE
+                        strokeWidth = glowSpreadW
+                        strokeJoin = Paint.Join.ROUND
+                        strokeCap = Paint.Cap.ROUND
+                    } else {
+                        style = Paint.Style.FILL
+                    }
+                } else {
+                    alpha = glowAlpha
+                }
+                maskFilter = BlurMaskFilter(glowBlurRad, BlurMaskFilter.Blur.NORMAL)
+            }
+            val glowLayout = StaticLayout.Builder
+                .obtain(styledText, 0, styledText.length, glowPaint, layoutWidth)
+                .setAlignment(alignment)
+                .setIncludePad(true)
+                .build()
+            glowLayout.draw(canvas)
         }
 
         if (layer.strokeWidth > 0f && !isPureColorEmojiFont) {
@@ -449,7 +475,7 @@ class FontRenderEngine(private val context: Context) {
         strokeWidth: Float = 0f,
         isBold: Boolean = false,
         isItalic: Boolean = false,
-        shadowEnabled: Boolean = false
+        glowEnabled: Boolean = false
     ): Bitmap {
         val clampedPx = targetFontPx.coerceIn(16, 1024)
         val bucketPx = ((clampedPx + 15) / 16) * 16
@@ -462,7 +488,7 @@ class FontRenderEngine(private val context: Context) {
             strokeWidth = strokeWidth,
             isBold = isBold,
             isItalic = isItalic,
-            shadowEnabled = shadowEnabled
+            glowEnabled = glowEnabled
         )
 
         lastRequestedPx = clampedPx

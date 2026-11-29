@@ -82,7 +82,7 @@ enum class EyedropperTarget {
     NONE,
     SELECTED_LAYER,
     FILTER_STROKE,
-    FILTER_SHADOW,
+    FILTER_GLOW,
     FILTER_FILL
 }
 
@@ -349,17 +349,50 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         locksBeforeCornerPin = null
     }
 
-    fun dismissAllOverlaysAndSelection() {
+    fun onEmptyCanvasAreaTapped() {
         _showProjectsDrawer.value = false
-        if (_activeToolDrawer.value != ToolDrawerTab.NONE) {
-            // Never close an open tool tab or deselect the active layer on empty canvas / empty chrome taps.
-            // An open tab closes only via Back navigation or tapping the active tab again.
+        _eyedropperTarget.value = EyedropperTarget.NONE
+        val currentTab = _activeToolDrawer.value
+        if (currentTab == ToolDrawerTab.CORNER_PIN) {
+            // Corner Pin stays open until the user taps its Confirm button or switches tabs.
+            return
+        }
+        if (currentTab != ToolDrawerTab.NONE) {
+            if (currentTab == ToolDrawerTab.TEXT &&
+                _document.value.selectedLayerId == null &&
+                _draftText.value.isNotBlank()
+            ) {
+                confirmTextBox()
+            } else {
+                closeToolDrawer()
+            }
             return
         }
         endTransformTransaction()
         _isCornerPinAddPointMode.value = false
         _isEditingFillMedia.value = false
+        _draftText.value = ""
+        lastAppliedCaseMode = null
+        selectLayer(null)
+    }
+
+    fun dismissAllOverlaysAndSelection() {
+        _showProjectsDrawer.value = false
         _eyedropperTarget.value = EyedropperTarget.NONE
+        if (_activeToolDrawer.value == ToolDrawerTab.TEXT &&
+            _document.value.selectedLayerId == null &&
+            _draftText.value.isNotBlank()
+        ) {
+            confirmTextBox()
+            return
+        }
+        endTransformTransaction()
+        _isCornerPinAddPointMode.value = false
+        _isEditingFillMedia.value = false
+        if (_activeToolDrawer.value == ToolDrawerTab.CORNER_PIN) {
+            restoreLocksAfterCornerPin()
+        }
+        _activeToolDrawer.value = ToolDrawerTab.NONE
         _draftText.value = ""
         lastAppliedCaseMode = null
         selectLayer(null)
@@ -460,12 +493,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 })
             }
-            EyedropperTarget.FILTER_SHADOW -> {
+            EyedropperTarget.FILTER_GLOW -> {
                 updateSelectedLayerEffectStyle({ eff ->
                     eff.copy(
-                        shadowEnabled = true,
-                        shadowRadius = if (eff.shadowRadius <= 0.5f) 10f else eff.shadowRadius,
-                        shadowColorArgb = opaqueLong
+                        glowEnabled = true,
+                        glowColorArgb = opaqueLong
                     )
                 })
             }

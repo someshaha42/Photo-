@@ -561,7 +561,7 @@ class ComposeRegressionTest {
     }
 
     @Test
-    fun tappingEmptyBackgroundOrCanvasKeepsOpenToolsAndTappingActiveTabClosesThem() {
+    fun tappingEmptyBackgroundOrCanvasClosesNonCornerPinTabsWhileChromeTapsDoNot() {
         val vm = StudioViewModel(ApplicationProvider.getApplicationContext())
         vm.createNewProject()
         val textId = vm.addTextLayer("Background Tap")!!
@@ -582,23 +582,28 @@ class ComposeRegressionTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("tool_drawer_container").assertIsDisplayed()
 
-        // Tapping empty theme background MUST NOT close an open tab or clear the selected layer
+        // Tapping empty space inside bottom dock / top bar MUST NOT close open tabs
+        composeRule.onNodeWithTag("bottom_dock_area").performTouchInput {
+            click(Offset(4f, height - 4f))
+        }
+        composeRule.waitForIdle()
+        assertEquals(ToolDrawerTab.COLOR, vm.activeToolDrawer.value)
+
+        // Tapping empty 4-side theme background closes non-Corner-Pin open tab (Color -> NONE)
         composeRule.onNodeWithTag("editor_root_theme_background").performTouchInput {
             click(Offset(6f, 6f))
         }
         composeRule.waitForIdle()
+        assertEquals(ToolDrawerTab.NONE, vm.activeToolDrawer.value)
         assertEquals(textId, vm.document.value.selectedLayerId)
-        assertEquals(ToolDrawerTab.COLOR, vm.activeToolDrawer.value)
 
-        // Tapping empty canvas space MUST NOT close an open tab
+        // Open Filter tab and tap empty canvas viewport -> closes Filter tab cleanly
+        composeRule.onNodeWithTag("top_tool_filter").performClick()
+        composeRule.waitForIdle()
+        assertEquals(ToolDrawerTab.FILTER, vm.activeToolDrawer.value)
         composeRule.onNodeWithTag("editor_canvas_viewport").performTouchInput {
             click(Offset(8f, 8f))
         }
-        composeRule.waitForIdle()
-        assertEquals(ToolDrawerTab.COLOR, vm.activeToolDrawer.value)
-
-        // Tapping the active tab again closes the tab
-        composeRule.onNodeWithTag("bottom_tool_color").performClick()
         composeRule.waitForIdle()
         assertEquals(ToolDrawerTab.NONE, vm.activeToolDrawer.value)
 
@@ -788,15 +793,16 @@ class ComposeRegressionTest {
         composeRule.onNodeWithTag("top_tool_crop").assertIsDisplayed()
         composeRule.onNodeWithTag("bottom_tool_crop").assertDoesNotExist()
 
-        // Open Filter -> Blend ("Normal (Default)" + 7 modes), Shadow (Stroke/Shadow/Opacity), Fill (Color + Media)
+        // Open Filter -> Blend ("Normal (Default)" + 7 modes), Glow (Enable/Color/Spread/Size + Stroke/Opacity), Fill (Color + Media)
         composeRule.onNodeWithTag("top_tool_filter").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("filter_tab_blend").assertIsDisplayed()
         composeRule.onNodeWithTag("blend_mode_normal").assertTextContains("Normal (Default)")
-        composeRule.onNodeWithTag("filter_tab_shadow").performClick()
+        composeRule.onNodeWithTag("filter_tab_shadow").assertDoesNotExist()
+        composeRule.onNodeWithTag("filter_tab_glow").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("filter_glow_toggle").assertExists()
         composeRule.onNodeWithTag("filter_stroke_toggle").assertExists()
-        composeRule.onNodeWithTag("filter_shadow_toggle").assertExists()
         composeRule.onNodeWithTag("filter_opacity_slider").assertExists()
         composeRule.onNodeWithTag("filter_tab_fill").performClick()
         composeRule.waitForIdle()
@@ -926,27 +932,28 @@ class ComposeRegressionTest {
         composeRule.onNodeWithTag("color_palette_apply_button").performClick()
         composeRule.waitForIdle()
 
-        // Shadow tab hosts both Stroke & Shadow -> toggle Stroke & Shadow ON and verify Eyedropper & Palette buttons
-        composeRule.onNodeWithTag("filter_tab_shadow").performClick()
+        // Glow tab hosts KineMaster Glow (Enable, Color #FDFF57/R/G/B/A, Spread, Size) + Stroke & Opacity
+        composeRule.onNodeWithTag("filter_tab_glow").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("filter_glow_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("filter_glow_color_box").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("#FDFF57").assertIsDisplayed()
+        composeRule.onNodeWithText("R:253 G:255 B:87").assertIsDisplayed()
+        composeRule.onNodeWithText("A:255").assertIsDisplayed()
+        composeRule.onNodeWithTag("filter_glow_spread_slider").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("filter_glow_size_slider").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("filter_glow_color_palette").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("filter_glow_color_eyedropper").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue("Filter Glow eyedropper must activate overlay", vm.isEyedropperActive.value)
+
+        composeRule.runOnUiThread { vm.setEyedropperActive(false) }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("filter_stroke_toggle").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("filter_stroke_color_eyedropper").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("filter_stroke_color_palette").performScrollTo().assertIsDisplayed()
-
-        composeRule.onNodeWithTag("filter_shadow_toggle").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("filter_shadow_normal_chip").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("filter_shadow_angle_dial").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("filter_shadow_distance_slider").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("filter_shadow_angle_dial").performTouchInput {
-            click(Offset(right - 8f, centerY))
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("filter_shadow_color_palette").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("filter_shadow_color_eyedropper").performScrollTo().assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
-        assertTrue("Filter Shadow eyedropper must activate overlay", vm.isEyedropperActive.value)
     }
 
     @Test

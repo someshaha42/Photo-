@@ -152,19 +152,27 @@ object LayerEffectsHelper {
     ): EffectBitmapResult {
         val hasFill = fillStyle.hasFill()
         val hasStroke = applyOuterStrokeAndShadow && effectStyle.strokeWidth > 0.05f
-        val hasShadow = applyOuterStrokeAndShadow && effectStyle.shadowEnabled
+        val hasGlow = applyOuterStrokeAndShadow &&
+            effectStyle.glowEnabled &&
+            android.graphics.Color.alpha(effectStyle.glowColorArgb.toInt()) > 0
 
-        if (!hasFill && !hasStroke && !hasShadow) {
+        if (!hasFill && !hasStroke && !hasGlow) {
             return EffectBitmapResult(sourceBmp, padPx = 0f, recycledSource = false)
         }
 
         val w = sourceBmp.width.coerceAtLeast(1)
         val h = sourceBmp.height.coerceAtLeast(1)
         val strokePx = if (hasStroke) (effectStyle.strokeWidth * effectScale).coerceIn(1f, 80f) else 0f
-        val shadowRadPx = if (hasShadow) (effectStyle.shadowRadius * effectScale).coerceIn(1f, 90f) else 0f
-        val shadowDistPx = if (hasShadow) (effectStyle.shadowDistance.coerceIn(0f, 64f) * effectScale) else 0f
-        val shadowPad = if (hasShadow) shadowRadPx * 1.5f + shadowDistPx + 6f else 0f
-        val pad = ceil(max(strokePx * 1.35f, shadowPad)).coerceIn(0f, 220f)
+        val spreadRatio = effectStyle.glowSpread.coerceIn(0f, 100f) / 100f
+        val sizeBasePx = effectStyle.glowSize.coerceIn(0f, 100f) * 0.72f * effectScale
+        val spreadPx = if (hasGlow) {
+            spreadRatio * (max(sizeBasePx, 12f * effectScale) * 0.65f + 10f * effectScale)
+        } else 0f
+        val glowBlurPx = if (hasGlow) {
+            (sizeBasePx * (1f - spreadRatio * 0.25f) + 4f * effectScale).coerceIn(1.5f, 110f)
+        } else 0f
+        val glowPad = if (hasGlow) spreadPx + glowBlurPx * 1.45f + 8f else 0f
+        val pad = ceil(max(strokePx * 1.35f, glowPad)).coerceIn(0f, 240f)
         val padInt = pad.roundToInt()
 
         val outW = (w + padInt * 2).coerceIn(1, 2400)
@@ -214,18 +222,43 @@ object LayerEffectsHelper {
             sourceBmp
         }
 
-        val alphaMask = if (hasStroke || hasShadow) filledSrc.extractAlpha() else null
+        val alphaMask = if (hasStroke || hasGlow) filledSrc.extractAlpha() else null
 
-        // 2. Drop Shadow behind contour
-        if (hasShadow && alphaMask != null) {
-            val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                color = effectStyle.shadowColorArgb.toInt()
-                maskFilter = BlurMaskFilter(shadowRadPx, BlurMaskFilter.Blur.NORMAL)
+        // 2. KineMaster-style 360-degree Outer Glow (Spread dilation + Size blur) behind contour
+        if (hasGlow && alphaMask != null) {
+            val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                color = effectStyle.glowColorArgb.toInt()
+                maskFilter = BlurMaskFilter(glowBlurPx, BlurMaskFilter.Blur.NORMAL)
             }
-            val angleRad = Math.toRadians(effectStyle.shadowAngleDeg.toDouble())
-            val dx = (kotlin.math.cos(angleRad) * shadowDistPx).toFloat()
-            val dy = (kotlin.math.sin(angleRad) * shadowDistPx).toFloat()
-            canvas.drawBitmap(alphaMask, nomLeft + dx, nomTop + dy, shadowPaint)
+            if (spreadPx > 0.75f) {
+                val expandInt = ceil(spreadPx).roundToInt().coerceIn(1, 140)
+                val dilatedW = (w + expandInt * 2).coerceIn(1, 2400)
+                val dilatedH = (h + expandInt * 2).coerceIn(1, 2400)
+                val dilatedMask = Bitmap.createBitmap(dilatedW, dilatedH, Bitmap.Config.ALPHA_8)
+                val dc = Canvas(dilatedMask)
+                val stampPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                val ringSteps = 16
+                for (i in 0 until ringSteps) {
+                    val angle = (2.0 * Math.PI * i) / ringSteps
+                    val ox = (Math.cos(angle) * spreadPx).toFloat()
+                    val oy = (Math.sin(angle) * spreadPx).toFloat()
+                    dc.drawBitmap(alphaMask, expandInt + ox, expandInt + oy, stampPaint)
+                }
+                if (spreadPx > 5f) {
+                    val midR = spreadPx * 0.55f
+                    for (i in 0 until 8) {
+                        val angle = (2.0 * Math.PI * i) / 8.0
+                        val ox = (Math.cos(angle) * midR).toFloat()
+                        val oy = (Math.sin(angle) * midR).toFloat()
+                        dc.drawBitmap(alphaMask, expandInt + ox, expandInt + oy, stampPaint)
+                    }
+                }
+                dc.drawBitmap(alphaMask, expandInt.toFloat(), expandInt.toFloat(), stampPaint)
+                canvas.drawBitmap(dilatedMask, nomLeft - expandInt, nomTop - expandInt, glowPaint)
+                dilatedMask.recycle()
+            } else {
+                canvas.drawBitmap(alphaMask, nomLeft, nomTop, glowPaint)
+            }
         }
 
         // 3. Outer Stroke via radially stepped alpha-tinted stamps

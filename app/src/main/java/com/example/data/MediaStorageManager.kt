@@ -519,12 +519,12 @@ class MediaStorageManager(private val context: Context) {
                         .coerceAtLeast(1f)
                     val texW = (boxW * texScale).roundToInt().coerceIn(24, 1600)
                     val texH = (boxH * texScale).roundToInt().coerceIn(24, 1600)
-                    val shadowBleed = if (layer.shadowEnabled) {
-                        ((layer.shadowRadius + layer.shadowDistance) * (effPx / 36f) * texScale * 1.6f)
-                            .roundToInt().coerceIn(0, 240)
+                    val glowBleed = if (layer.glowEnabled) {
+                        (((layer.glowSpread * 0.25f) + (layer.glowSize * 0.75f) + 6f) * (effPx / 36f) * texScale * 1.4f)
+                            .roundToInt().coerceIn(0, 260)
                     } else 0
-                    val fullTexW = (texW + shadowBleed * 2).coerceAtMost(2000)
-                    val fullTexH = (texH + shadowBleed * 2).coerceAtMost(2000)
+                    val fullTexW = (texW + glowBleed * 2).coerceAtMost(2000)
+                    val fullTexH = (texH + glowBleed * 2).coerceAtMost(2000)
                     val textBmp = Bitmap.createBitmap(fullTexW, fullTexH, Bitmap.Config.ARGB_8888)
                     val tc = Canvas(textBmp)
                     tc.translate(fullTexW / 2f, fullTexH / 2f)

@@ -200,11 +200,46 @@ fun EditorCanvasViewport(
                 if (isPreviewMirror) {
                     Modifier
                 } else if (isZoomMode) {
-                    Modifier.pointerInput(isZoomMode) {
-                        detectTransformGestures { _, pan, zoom, _ ->
-                            onCanvasViewportTransform(zoom, pan.x, pan.y)
+                    Modifier
+                        .pointerInput(isZoomMode) {
+                            detectTransformGestures { _, pan, zoom, _ ->
+                                onCanvasViewportTransform(zoom, pan.x, pan.y)
+                            }
                         }
-                    }
+                        .pointerInput(isZoomMode, isCornerPinMode) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Main)
+                                var totalPan = Offset.Zero
+                                var pastSlop = false
+                                var childConsumedOrMulti = down.isConsumed
+                                var releasedChange: PointerInputChange? = null
+                                while (true) {
+                                    val event = awaitPointerEvent(pass = PointerEventPass.Main)
+                                    if (event.changes.count { it.pressed } >= 2 || event.changes.any { it.isConsumed }) {
+                                        childConsumedOrMulti = true
+                                        break
+                                    }
+                                    val active = event.changes.firstOrNull { it.id == down.id }
+                                        ?: event.changes.firstOrNull()
+                                    if (active == null || !active.pressed) {
+                                        if (active != null && !active.isConsumed) {
+                                            releasedChange = active
+                                        }
+                                        break
+                                    }
+                                    totalPan += (active.position - active.previousPosition)
+                                    if (totalPan.getDistance() >= viewConfiguration.touchSlop) {
+                                        pastSlop = true
+                                    }
+                                }
+                                if (!childConsumedOrMulti && !pastSlop && releasedChange != null) {
+                                    releasedChange.consume()
+                                    if (!liveCornerPinMode) {
+                                        onEmptyCanvasTap()
+                                    }
+                                }
+                            }
+                        }
                 } else if (!isEyedropperActive) {
                     val allowViewportTransform = !isCropMode && !isCornerPinMode
                     Modifier
@@ -1555,11 +1590,10 @@ private fun RenderCanvasLayerNode(
                         layer.colorArgb,
                         layer.isBold,
                         layer.isItalic,
-                        layer.shadowEnabled,
-                        layer.shadowRadius,
-                        layer.shadowColorArgb,
-                        layer.shadowAngleDeg,
-                        layer.shadowDistance,
+                        layer.glowEnabled,
+                        layer.glowColorArgb,
+                        layer.glowSpread,
+                        layer.glowSize,
                         layer.strokeWidth,
                         layer.strokeColorArgb,
                         layer.bgPillEnabled,
@@ -1577,12 +1611,12 @@ private fun RenderCanvasLayerNode(
                     ) {
                         val tw = (boxWpx * texScale).roundToInt().coerceIn(24, 1200)
                         val th = (boxHpx * texScale).roundToInt().coerceIn(24, 1200)
-                        val shadowBleed = if (layer.shadowEnabled) {
-                            ((layer.shadowRadius + layer.shadowDistance) * (effPx / 36f) * texScale * 1.6f)
-                                .roundToInt().coerceIn(0, 180)
+                        val glowBleed = if (layer.glowEnabled) {
+                            (((layer.glowSpread * 0.25f) + (layer.glowSize * 0.75f) + 6f) * (effPx / 36f) * texScale * 1.4f)
+                                .roundToInt().coerceIn(0, 220)
                         } else 0
-                        val fullTw = (tw + shadowBleed * 2).coerceAtMost(1560)
-                        val fullTh = (th + shadowBleed * 2).coerceAtMost(1560)
+                        val fullTw = (tw + glowBleed * 2).coerceAtMost(1560)
+                        val fullTh = (th + glowBleed * 2).coerceAtMost(1560)
                         val rawTxtBmp = Bitmap.createBitmap(fullTw, fullTh, Bitmap.Config.ARGB_8888).also { bmp ->
                             val tc = AndroidCanvas(bmp)
                             tc.translate(fullTw / 2f, fullTh / 2f)
@@ -2473,9 +2507,15 @@ private fun renderGroupChildToAndroidCanvas(
                 val bh = measured.heightPx.coerceAtLeast(48f)
                 val tw = bw.roundToInt().coerceIn(24, 960)
                 val th = bh.roundToInt().coerceIn(24, 960)
-                val tb = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
+                val glowBleed = if (layer.glowEnabled) {
+                    (((layer.glowSpread * 0.25f) + (layer.glowSize * 0.75f) + 6f) * (effPx / 36f) * 1.4f)
+                        .roundToInt().coerceIn(0, 180)
+                } else 0
+                val fullTw = (tw + glowBleed * 2).coerceAtMost(1280)
+                val fullTh = (th + glowBleed * 2).coerceAtMost(1280)
+                val tb = Bitmap.createBitmap(fullTw, fullTh, Bitmap.Config.ARGB_8888)
                 val tc = AndroidCanvas(tb)
-                tc.translate(tw / 2f, th / 2f)
+                tc.translate(fullTw / 2f, fullTh / 2f)
                 fontRenderEngine.drawTextLayerOnCanvas(
                     canvas = tc,
                     layer = layer.copy(opacity = 1f),
