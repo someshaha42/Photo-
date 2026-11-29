@@ -175,6 +175,7 @@ fun EditorCanvasViewport(
     onUpdateCropTransient: ((ImageCropRect) -> ImageCropRect) -> Unit = {},
     onCommitCrop: ((ImageCropRect) -> ImageCropRect) -> Unit = {},
     onEyedropperTap: (normX: Float, normY: Float) -> Unit,
+    onCanvasSizeChanged: (widthPx: Float, heightPx: Float) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val ratio = document.canvas.ratioFloat
@@ -392,6 +393,7 @@ fun EditorCanvasViewport(
                 .onSizeChanged { sz ->
                     canvasBoxWpx = sz.width.toFloat().coerceAtLeast(1f)
                     canvasBoxHpx = sz.height.toFloat().coerceAtLeast(1f)
+                    onCanvasSizeChanged(canvasBoxWpx, canvasBoxHpx)
                 }
                 .graphicsLayer {
                     scaleX = canvasZoom
@@ -889,7 +891,15 @@ private fun RenderCanvasLayerNode(
                     }
 
                     Box(modifier = Modifier.fillMaxSize()) {
-                        Box(modifier = Modifier.align(Alignment.Center).size(boxDp)) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .size(boxDp)
+                                .graphicsLayer {
+                                    scaleX = if (layer.flipH) -1f else 1f
+                                    scaleY = if (layer.flipV) -1f else 1f
+                                }
+                        ) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
                                 drawIntoCanvas { canvas ->
                                     val nc = canvas.nativeCanvas
@@ -1037,7 +1047,15 @@ private fun RenderCanvasLayerNode(
                 } else {
                     val filterExpandedChildren = isCreatorViewActive && !isPreviewMirror && layer.isExpanded && primarySelectedId != layer.id
                     Box(modifier = Modifier.fillMaxSize()) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    scaleX = if (layer.flipH) -1f else 1f
+                                    scaleY = if (layer.flipV) -1f else 1f
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
                             layer.children.forEach { child ->
                                 if (!filterExpandedChildren || containsLayerId(child, primarySelectedId)) {
                                     RenderCanvasLayerNode(
@@ -1135,8 +1153,14 @@ private fun RenderCanvasLayerNode(
                     val tightContentNorm = remember(bmp, cropNorm, layer.cropShape) {
                         LayerEffectsHelper.computeTightOpaqueBoundsNorm(bmp, cropNorm, layer.cropShape)
                     }
-                    val imgEffNorm = remember(tightContentNorm, layer.liveCrop, isBeingCropped) {
-                        computeEffectiveNormalizedRect(tightContentNorm, layer.liveCrop, isBeingCropped)
+                    val imgEffNorm = remember(tightContentNorm, layer.liveCrop, isBeingCropped, layer.flipH, layer.flipV) {
+                        val base = computeEffectiveNormalizedRect(tightContentNorm, layer.liveCrop, isBeingCropped)
+                        RectF(
+                            if (layer.flipH) 1f - base.right else base.left,
+                            if (layer.flipV) 1f - base.bottom else base.top,
+                            if (layer.flipH) 1f - base.left else base.right,
+                            if (layer.flipV) 1f - base.top else base.bottom
+                        )
                     }
                     val imgEffLocalRect = remember(imgEffNorm, boxWpx, boxHpx) {
                         RectF(
@@ -1227,7 +1251,15 @@ private fun RenderCanvasLayerNode(
                         }
 
                         Box(modifier = Modifier.fillMaxSize()) {
-                            Box(modifier = Modifier.align(Alignment.Center).then(fitModifier)) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .then(fitModifier)
+                                    .graphicsLayer {
+                                        scaleX = if (layer.flipH) -1f else 1f
+                                        scaleY = if (layer.flipV) -1f else 1f
+                                    }
+                            ) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
                                     drawIntoCanvas { canvas ->
                                         val nc = canvas.nativeCanvas
@@ -1388,7 +1420,15 @@ private fun RenderCanvasLayerNode(
                         }
 
                         Box(modifier = Modifier.fillMaxSize()) {
-                            Box(modifier = Modifier.align(Alignment.Center).then(fitModifier)) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .then(fitModifier)
+                                    .graphicsLayer {
+                                        scaleX = if (layer.flipH) -1f else 1f
+                                        scaleY = if (layer.flipV) -1f else 1f
+                                    }
+                            ) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -1692,7 +1732,15 @@ private fun RenderCanvasLayerNode(
                     }
 
                     Box(modifier = Modifier.fillMaxSize()) {
-                        Box(modifier = Modifier.align(Alignment.Center).size(width = boxWdp, height = boxHdp)) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .size(width = boxWdp, height = boxHdp)
+                                .graphicsLayer {
+                                    scaleX = if (layer.flipH) -1f else 1f
+                                    scaleY = if (layer.flipV) -1f else 1f
+                                }
+                        ) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
                                 drawIntoCanvas { canvas ->
                                     val nc = canvas.nativeCanvas
@@ -1850,6 +1898,10 @@ private fun RenderCanvasLayerNode(
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .size(width = boxWdp, height = boxHdp)
+                                .graphicsLayer {
+                                    scaleX = if (layer.flipH) -1f else 1f
+                                    scaleY = if (layer.flipV) -1f else 1f
+                                }
                         ) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
                                 drawIntoCanvas { canvas ->
@@ -2413,7 +2465,9 @@ private fun renderGroupChildToAndroidCanvas(
     canvas.save()
     canvas.translate(layer.offsetXNorm * canvasWpx, layer.offsetYNorm * canvasHpx)
     canvas.rotate(layer.rotationDeg)
-    canvas.scale(layer.scale * layer.stretchX, layer.scale * layer.stretchY)
+    val flipSX = if (layer.flipH) -1f else 1f
+    val flipSY = if (layer.flipV) -1f else 1f
+    canvas.scale(layer.scale * layer.stretchX * flipSX, layer.scale * layer.stretchY * flipSY)
 
     when (layer) {
         is GroupLayer -> {

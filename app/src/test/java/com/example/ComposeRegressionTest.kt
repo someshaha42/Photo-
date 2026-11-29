@@ -184,12 +184,12 @@ class ComposeRegressionTest {
         }
 
         composeRule.waitForIdle()
-        // Unselected main screen: Rotate, Shapes, Draw are absent; Photo opens gallery directly
+        // Unselected main screen: Transform, Shapes, Draw are absent; Photo opens gallery directly
         composeRule.onNodeWithTag("bottom_tool_photo").assertIsDisplayed()
         composeRule.onNodeWithTag("bottom_tool_text_plus").assertIsDisplayed()
         composeRule.onNodeWithTag("bottom_tool_shapes").assertDoesNotExist()
         composeRule.onNodeWithTag("bottom_tool_draw").assertDoesNotExist()
-        composeRule.onNodeWithTag("bottom_tool_rotate").assertDoesNotExist()
+        composeRule.onNodeWithTag("bottom_tool_transform").assertDoesNotExist()
 
         composeRule.onNodeWithTag("bottom_tool_photo").performClick()
         assertEquals(1, directPhotoPickCount)
@@ -212,7 +212,7 @@ class ComposeRegressionTest {
         composeRule.onNodeWithTag("top_lock_stretch_button").performClick()
         assertFalse(vm.transformLocks.value.stretchLocked)
 
-        // Enter Text mode -> + New is gone inside panel, main workspace tools hidden, text tools + Rotate shown
+        // Enter Text mode -> + New is gone inside panel, main workspace tools hidden, text tools + Transform shown
         composeRule.onNodeWithTag("bottom_tool_text_plus").performClick()
         composeRule.waitForIdle()
 
@@ -220,7 +220,7 @@ class ComposeRegressionTest {
         composeRule.onNodeWithTag("bottom_tool_edit_text").assertIsDisplayed()
         composeRule.onNodeWithTag("bottom_tool_color").assertIsDisplayed()
         composeRule.onNodeWithTag("bottom_tool_font").assertIsDisplayed()
-        composeRule.onNodeWithTag("bottom_tool_rotate").assertIsDisplayed()
+        composeRule.onNodeWithTag("bottom_tool_transform").assertIsDisplayed()
         composeRule.onNodeWithTag("bottom_tool_photo").assertDoesNotExist()
         composeRule.onNodeWithTag("bottom_tool_shapes").assertDoesNotExist()
         composeRule.onNodeWithTag("bottom_tool_draw").assertDoesNotExist()
@@ -309,7 +309,7 @@ class ComposeRegressionTest {
         composeRule.waitForIdle()
         // Bottom bar no longer contains Corner Pin, 3D, or a second pager page
         composeRule.onNodeWithTag("bottom_tool_edit_text").assertIsDisplayed()
-        composeRule.onNodeWithTag("bottom_tool_rotate").assertIsDisplayed()
+        composeRule.onNodeWithTag("bottom_tool_transform").assertIsDisplayed()
         composeRule.onNodeWithTag("bottom_tool_pager").assertDoesNotExist()
         composeRule.onNodeWithTag("bottom_tool_corner_pin").assertDoesNotExist()
         composeRule.onNodeWithTag("bottom_tool_3d").assertDoesNotExist()
@@ -814,10 +814,39 @@ class ComposeRegressionTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("accent_card_outline").assertIsDisplayed()
 
-        // Duplicate Opacity is removed from Rotate & Adjust
-        composeRule.onNodeWithTag("bottom_tool_rotate").performClick()
+        // Transform panel exposes Position X/Y, Angle, Scale rulers, Mirroring (Flip H/V), Fit/Fill, Reset & Close (without duplicate Opacity)
+        composeRule.onNodeWithTag("bottom_tool_transform").performClick()
         composeRule.waitForIdle()
+        assertEquals(ToolDrawerTab.TRANSFORM, vm.activeToolDrawer.value)
+        composeRule.onNodeWithText("Transform").assertIsDisplayed()
+        composeRule.onNodeWithText("Position X : 0").assertIsDisplayed()
+        composeRule.onNodeWithTag("transform_ruler_pos_x").assertIsDisplayed()
+        composeRule.onNodeWithText("Position Y : 0").assertIsDisplayed()
+        composeRule.onNodeWithTag("transform_ruler_pos_y").assertIsDisplayed()
+        composeRule.onNodeWithText("Angle : 0.0").assertIsDisplayed()
+        composeRule.onNodeWithTag("transform_ruler_angle").assertIsDisplayed()
+        composeRule.onNodeWithText("Scale : 1.00").assertIsDisplayed()
+        composeRule.onNodeWithTag("transform_ruler_scale").assertIsDisplayed()
+        composeRule.onNodeWithTag("transform_flip_h_button").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue((StudioViewModel.findLayerRecursive(vm.document.value.layers, textId) as TextLayer).flipH)
+        composeRule.onNodeWithTag("transform_flip_v_button").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue((StudioViewModel.findLayerRecursive(vm.document.value.layers, textId) as TextLayer).flipV)
+        composeRule.onNodeWithTag("transform_fit_button").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("transform_fill_button").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("transform_reset_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        val resetLayer = StudioViewModel.findLayerRecursive(vm.document.value.layers, textId) as TextLayer
+        assertFalse(resetLayer.flipH)
+        assertFalse(resetLayer.flipV)
+        assertEquals(1f, resetLayer.scale, 0.001f)
         assertEquals(0, composeRule.onAllNodesWithText("Opacity").fetchSemanticsNodes().size)
+        composeRule.onNodeWithTag("transform_close_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(ToolDrawerTab.NONE, vm.activeToolDrawer.value)
 
         // Open universal Top Bar Crop on TextLayer -> works without switching to Photo
         composeRule.onNodeWithTag("top_tool_crop").performClick()
@@ -1065,9 +1094,9 @@ class ComposeRegressionTest {
         )
         // TopBar and BottomDock controls remain mounted in-place (alpha=0f) and still clickable in Creator View
         composeRule.onNodeWithTag("top_add_button").assertExists()
-        composeRule.onNodeWithTag("bottom_tool_rotate").performClick()
+        composeRule.onNodeWithTag("bottom_tool_transform").performClick()
         composeRule.waitForIdle()
-        assertEquals(ToolDrawerTab.ROTATE, vm.activeToolDrawer.value)
+        assertEquals(ToolDrawerTab.TRANSFORM, vm.activeToolDrawer.value)
         assertTrue(vm.isCreatorViewActive.value)
 
         // Switching to Corner Pin in Creator View keeps handles interactive and exits Creator View on close

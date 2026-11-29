@@ -72,7 +72,7 @@ enum class ToolDrawerTab(val label: String) {
     PHOTO("Photo"),
     TEXT("Text"),
     ADJUST("Adjust"),
-    ROTATE("Rotate"),
+    TRANSFORM("Transform"),
     CORNER_PIN("Corner Pin"),
     THREE_D("3D"),
     FILTER("Filter")
@@ -1894,6 +1894,34 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun setSelectedLayerPositionXNorm(offsetXNorm: Float) {
+        val selId = _document.value.selectedLayerId ?: return
+        val existing = findLayerRecursive(_document.value.layers, selId) ?: return
+        if (existing.locked) return
+        beginTransformTransaction()
+        _document.value = _document.value.copy(
+            layers = mapLayerRecursive(_document.value.layers, selId) { layer ->
+                if (!layer.locked) {
+                    layer.withBaseTransform(offsetXNorm = offsetXNorm.coerceIn(-0.98f, 0.98f))
+                } else layer
+            }
+        )
+    }
+
+    fun setSelectedLayerPositionYNorm(offsetYNorm: Float) {
+        val selId = _document.value.selectedLayerId ?: return
+        val existing = findLayerRecursive(_document.value.layers, selId) ?: return
+        if (existing.locked) return
+        beginTransformTransaction()
+        _document.value = _document.value.copy(
+            layers = mapLayerRecursive(_document.value.layers, selId) { layer ->
+                if (!layer.locked) {
+                    layer.withBaseTransform(offsetYNorm = offsetYNorm.coerceIn(-0.98f, 0.98f))
+                } else layer
+            }
+        )
+    }
+
     fun setSelectedLayerRotation(deg: Float) {
         val selId = _document.value.selectedLayerId ?: return
         val existing = findLayerRecursive(_document.value.layers, selId) ?: return
@@ -1929,6 +1957,142 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 if (!layer.locked) layer.withBaseTransform(scale = scale.coerceIn(0.05f, 100f)) else layer
             }
         )
+    }
+
+    fun toggleSelectedLayerFlipH() {
+        val selId = _document.value.selectedLayerId ?: return
+        val existing = findLayerRecursive(_document.value.layers, selId) ?: return
+        if (existing.locked) return
+        commitChange { doc ->
+            doc.copy(
+                layers = mapLayerRecursive(doc.layers, selId) { layer ->
+                    if (!layer.locked) layer.withBaseTransform(flipH = !layer.flipH) else layer
+                }
+            )
+        }
+    }
+
+    fun toggleSelectedLayerFlipV() {
+        val selId = _document.value.selectedLayerId ?: return
+        val existing = findLayerRecursive(_document.value.layers, selId) ?: return
+        if (existing.locked) return
+        commitChange { doc ->
+            doc.copy(
+                layers = mapLayerRecursive(doc.layers, selId) { layer ->
+                    if (!layer.locked) layer.withBaseTransform(flipV = !layer.flipV) else layer
+                }
+            )
+        }
+    }
+
+    fun fitSelectedLayerToCanvas(canvasWpx: Float = 0f, canvasHpx: Float = 0f) {
+        applyFitOrFillToSelectedLayer(fill = false, canvasWpx = canvasWpx, canvasHpx = canvasHpx)
+    }
+
+    fun fillSelectedLayerToCanvas(canvasWpx: Float = 0f, canvasHpx: Float = 0f) {
+        applyFitOrFillToSelectedLayer(fill = true, canvasWpx = canvasWpx, canvasHpx = canvasHpx)
+    }
+
+    private fun applyFitOrFillToSelectedLayer(fill: Boolean, canvasWpx: Float, canvasHpx: Float) {
+        val selId = _document.value.selectedLayerId ?: return
+        val existing = findLayerRecursive(_document.value.layers, selId) ?: return
+        if (existing.locked) return
+        commitChange { doc ->
+            val ratio = doc.canvas.ratioFloat.coerceAtLeast(0.1f)
+            val safeW = if (canvasWpx > 8f && canvasHpx > 8f) canvasWpx else 1080f
+            val safeH = if (canvasWpx > 8f && canvasHpx > 8f) canvasHpx else (1080f / ratio)
+            val (boxW, boxH) = computeLayerUnscaledBoxPx(existing, doc, safeW, safeH)
+            val scaleXRatio = safeW / boxW.coerceAtLeast(1f)
+            val scaleYRatio = safeH / boxH.coerceAtLeast(1f)
+            val targetScale = (if (fill) maxOf(scaleXRatio, scaleYRatio) else minOf(scaleXRatio, scaleYRatio))
+                .coerceIn(0.05f, 100f)
+            doc.copy(
+                layers = mapLayerRecursive(doc.layers, selId) { layer ->
+                    if (!layer.locked) {
+                        layer.withBaseTransform(
+                            offsetXNorm = 0f,
+                            offsetYNorm = 0f,
+                            scale = targetScale,
+                            stretchX = 1f,
+                            stretchY = 1f
+                        )
+                    } else layer
+                }
+            )
+        }
+    }
+
+    private fun computeLayerUnscaledBoxPx(
+        layer: EditorLayer,
+        doc: ProjectDocument,
+        canvasWpx: Float,
+        canvasHpx: Float
+    ): Pair<Float, Float> {
+        val baseUnitPx = minOf(canvasWpx, canvasHpx)
+        return when (layer) {
+            is ImageLayer -> {
+                val bmp = _imageBitmaps.value[layer.uriString]
+                val origW = (bmp?.width ?: layer.originalWidth).coerceAtLeast(1).toFloat()
+                val origH = (bmp?.height ?: layer.originalHeight).coerceAtLeast(1).toFloat()
+                val cropNorm = layer.crop.normalized()
+                val srcW = ((cropNorm.right - cropNorm.left) * origW).coerceAtLeast(1f)
+                val srcH = ((cropNorm.bottom - cropNorm.top) * origH).coerceAtLeast(1f)
+                val imgRatio = srcW / srcH
+                val boxW = if (imgRatio >= 1f) baseUnitPx * 0.85f else baseUnitPx * 0.85f * imgRatio
+                val boxH = if (imgRatio >= 1f) baseUnitPx * 0.85f / imgRatio else baseUnitPx * 0.85f
+                val lc = layer.liveCrop.normalized()
+                val effW = (boxW * (lc.right - lc.left)).coerceAtLeast(8f)
+                val effH = (boxH * (lc.bottom - lc.top)).coerceAtLeast(8f)
+                effW to effH
+            }
+            is TextLayer -> {
+                val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
+                val effPx = layer.fontSizeSp * density
+                val maxBoxW = (canvasWpx * 0.92f).coerceAtLeast(64f)
+                val exactWrapPx = layer.wrapWidthNorm?.let { (it * canvasWpx).coerceIn(44f, maxBoxW) }
+                val measured = fontRenderEngine.measureTextLayerBounds(
+                    layer = layer,
+                    effectiveFontSizePx = effPx,
+                    maxWidthPx = maxBoxW,
+                    emojiSourceMode = doc.emojiSourceMode,
+                    appEmojiFontId = doc.appEmojiFontId,
+                    exactWrapWidthPx = exactWrapPx
+                )
+                val boxW = measured.widthPx.coerceAtLeast(24f)
+                val boxH = measured.heightPx.coerceAtLeast(24f)
+                val lc = layer.liveCrop.normalized()
+                (boxW * (lc.right - lc.left)).coerceAtLeast(8f) to (boxH * (lc.bottom - lc.top)).coerceAtLeast(8f)
+            }
+            is GroupLayer -> {
+                val boxPx = baseUnitPx * 0.64f
+                val lc = layer.liveCrop.normalized()
+                (boxPx * (lc.right - lc.left)).coerceAtLeast(8f) to (boxPx * (lc.bottom - lc.top)).coerceAtLeast(8f)
+            }
+        }
+    }
+
+    fun resetSelectedLayerTransform() {
+        val selId = _document.value.selectedLayerId ?: return
+        val existing = findLayerRecursive(_document.value.layers, selId) ?: return
+        if (existing.locked) return
+        commitChange { doc ->
+            doc.copy(
+                layers = mapLayerRecursive(doc.layers, selId) { layer ->
+                    if (!layer.locked) {
+                        layer.withBaseTransform(
+                            offsetXNorm = 0f,
+                            offsetYNorm = 0f,
+                            scale = 1f,
+                            stretchX = 1f,
+                            stretchY = 1f,
+                            rotationDeg = 0f,
+                            flipH = false,
+                            flipV = false
+                        )
+                    } else layer
+                }
+            )
+        }
     }
 
     fun setSelectedLayerOpacity(opacity: Float) {
@@ -2422,11 +2586,16 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             if (idx < 0) return doc
             val group = doc.layers[idx] as? GroupLayer ?: return doc
             val transformedChildren = group.children.map { child ->
+                val childOffsetX = if (group.flipH) -child.offsetXNorm else child.offsetXNorm
+                val childOffsetY = if (group.flipV) -child.offsetYNorm else child.offsetYNorm
+                val rotSign = if (group.flipH xor group.flipV) -1f else 1f
                 child.withBaseTransform(
-                    offsetXNorm = (group.offsetXNorm + child.offsetXNorm).coerceIn(-0.95f, 0.95f),
-                    offsetYNorm = (group.offsetYNorm + child.offsetYNorm).coerceIn(-0.95f, 0.95f),
+                    offsetXNorm = (group.offsetXNorm + childOffsetX).coerceIn(-0.95f, 0.95f),
+                    offsetYNorm = (group.offsetYNorm + childOffsetY).coerceIn(-0.95f, 0.95f),
                     scale = (group.scale * child.scale).coerceIn(0.05f, 100f),
-                    rotationDeg = (group.rotationDeg + child.rotationDeg) % 360f,
+                    rotationDeg = (group.rotationDeg + child.rotationDeg * rotSign) % 360f,
+                    flipH = child.flipH xor group.flipH,
+                    flipV = child.flipV xor group.flipV,
                     opacity = (group.opacity * child.opacity).coerceIn(0f, 1f)
                 )
             }

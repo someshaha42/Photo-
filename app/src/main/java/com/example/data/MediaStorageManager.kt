@@ -229,7 +229,9 @@ class MediaStorageManager(private val context: Context) {
         canvas.save()
         canvas.translate(cx, cy)
         canvas.rotate(layer.rotationDeg)
-        canvas.scale(layer.scale * layer.stretchX, layer.scale * layer.stretchY)
+        val flipSX = if (layer.flipH) -1f else 1f
+        val flipSY = if (layer.flipV) -1f else 1f
+        canvas.scale(layer.scale * layer.stretchX * flipSX, layer.scale * layer.stretchY * flipSY)
 
         when (layer) {
             is GroupLayer -> {

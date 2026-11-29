@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,15 +41,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MergeType
-import androidx.compose.material.icons.automirrored.rounded.RotateLeft
-import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -64,6 +65,7 @@ import androidx.compose.material.icons.rounded.LayersClear
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -87,6 +89,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -94,20 +97,35 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -1113,86 +1131,604 @@ fun AdjustToolPanel(
 }
 
 @Composable
-fun RotateTransformPanel(
+fun TransformToolPanel(
     selectedLayer: EditorLayer?,
-    onRotateBy: (Float) -> Unit,
+    onSetPositionXNorm: (Float) -> Unit,
+    onSetPositionYNorm: (Float) -> Unit,
     onSetRotation: (Float) -> Unit,
     onSetScale: (Float) -> Unit,
-    onMoveOrder: (Int) -> Unit,
-    onDuplicate: () -> Unit,
-    onEndTransaction: () -> Unit = {}
+    onToggleFlipH: () -> Unit,
+    onToggleFlipV: () -> Unit,
+    onFit: () -> Unit,
+    onFill: () -> Unit,
+    onResetTransform: () -> Unit,
+    onCloseDrawer: () -> Unit,
+    onEndTransaction: () -> Unit = {},
+    modifier: Modifier = Modifier
 ) {
+    val panelBg = Color(0xFF1A1A1D)
+    val trackBg = Color(0xFF121215)
+    val textPrimary = Color(0xFFF2F2F5)
+    val textSecondary = Color(0xFFB5B8C0)
+
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        modifier = modifier
+            .fillMaxSize()
+            .background(panelBg)
     ) {
-        if (selectedLayer == null) {
-            Text(
-                text = "Select a layer",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 8.dp)
-            )
-        } else {
-            Row(
+        // Pinned Header: <   Transform   ↺
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+        ) {
+            IconButton(
+                onClick = onCloseDrawer,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .align(Alignment.CenterStart)
+                    .minimumInteractiveComponentSize()
+                    .testTag("transform_close_button")
             ) {
-                FilledTonalButton(onClick = { onRotateBy(-90f) }) {
-                    Icon(Icons.AutoMirrored.Rounded.RotateLeft, contentDescription = "-90", modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("-90°")
-                }
-                FilledTonalButton(onClick = { onRotateBy(90f) }) {
-                    Icon(Icons.AutoMirrored.Rounded.RotateRight, contentDescription = "+90", modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("+90°")
-                }
-                FilledTonalButton(onClick = {
-                    onSetRotation(0f)
-                    onEndTransaction()
-                }) {
-                    Text("0°")
-                }
-                IconButton(onClick = { onMoveOrder(1) }) {
-                    Icon(Icons.Rounded.ArrowUpward, contentDescription = "Forward")
-                }
-                IconButton(onClick = { onMoveOrder(-1) }) {
-                    Icon(Icons.Rounded.ArrowDownward, contentDescription = "Backward")
-                }
-                IconButton(onClick = onDuplicate) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy")
-                }
+                Icon(
+                    imageVector = Icons.Rounded.ChevronLeft,
+                    contentDescription = "Close Transform",
+                    tint = textPrimary,
+                    modifier = Modifier.size(26.dp)
+                )
             }
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Angle", style = MaterialTheme.typography.labelLarge)
-                Text("${selectedLayer.rotationDeg.roundToInt()}°", style = MaterialTheme.typography.labelLarge)
-            }
-            Slider(
-                value = selectedLayer.rotationDeg.coerceIn(-180f, 180f),
-                onValueChange = onSetRotation,
-                onValueChangeFinished = onEndTransaction,
-                valueRange = -180f..180f
+            Text(
+                text = "Transform",
+                color = textPrimary,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp,
+                modifier = Modifier.align(Alignment.Center)
             )
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Size", style = MaterialTheme.typography.labelLarge)
-                Text("${(selectedLayer.scale * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge)
+            IconButton(
+                onClick = onResetTransform,
+                enabled = selectedLayer != null && !selectedLayer.locked,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .minimumInteractiveComponentSize()
+                    .testTag("transform_reset_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Replay,
+                    contentDescription = "Reset Transform",
+                    tint = if (selectedLayer != null && !selectedLayer.locked) textSecondary else textSecondary.copy(alpha = 0.35f),
+                    modifier = Modifier.size(22.dp)
+                )
             }
-            Slider(
-                value = selectedLayer.scale.coerceIn(0.1f, 50f),
-                onValueChange = onSetScale,
-                onValueChangeFinished = onEndTransaction,
-                valueRange = 0.1f..50f
-            )
+        }
+
+        if (selectedLayer == null) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Select a layer",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = textSecondary
+                )
+            }
+        } else {
+            val posXVal = selectedLayer.offsetXNorm * 100f
+            val posYVal = selectedLayer.offsetYNorm * 100f
+            val angleVal = selectedLayer.rotationDeg
+            val scaleVal = selectedLayer.scale
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // 1. Position X
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Position X : ${posXVal.roundToInt()}",
+                        color = textPrimary,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                    TransformDottedRuler(
+                        value = posXVal,
+                        minValue = -98f,
+                        maxValue = 98f,
+                        unitPerDot = 1f,
+                        dotSpacing = 8.dp,
+                        majorEveryDots = 5,
+                        labelEveryDots = 10,
+                        showBottomDotRow = true,
+                        showBottomPointer = true,
+                        rulerHeight = 40.dp,
+                        trackColor = trackBg,
+                        formatTickLabel = { v -> v.roundToInt().toString() },
+                        onValueChange = { next -> onSetPositionXNorm((next / 100f).coerceIn(-0.98f, 0.98f)) },
+                        onEndTransaction = onEndTransaction,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("transform_ruler_pos_x")
+                    )
+                }
+
+                // 2. Position Y
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Position Y : ${posYVal.roundToInt()}",
+                        color = textPrimary,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                    TransformDottedRuler(
+                        value = posYVal,
+                        minValue = -98f,
+                        maxValue = 98f,
+                        unitPerDot = 1f,
+                        dotSpacing = 8.dp,
+                        majorEveryDots = 5,
+                        labelEveryDots = 10,
+                        showBottomDotRow = true,
+                        showBottomPointer = true,
+                        rulerHeight = 40.dp,
+                        trackColor = trackBg,
+                        formatTickLabel = { v -> v.roundToInt().toString() },
+                        onValueChange = { next -> onSetPositionYNorm((next / 100f).coerceIn(-0.98f, 0.98f)) },
+                        onEndTransaction = onEndTransaction,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("transform_ruler_pos_y")
+                    )
+                }
+
+                // 3. Angle
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Angle : ${String.format(Locale.US, "%.1f", angleVal)}",
+                        color = textPrimary,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                    TransformDottedRuler(
+                        value = angleVal,
+                        minValue = -180f,
+                        maxValue = 180f,
+                        wrapAround = true,
+                        unitPerDot = 2f,
+                        dotSpacing = 8.dp,
+                        majorEveryDots = 5,
+                        labelEveryDots = 0,
+                        showBottomDotRow = false,
+                        showBottomPointer = false,
+                        rulerHeight = 24.dp,
+                        trackColor = trackBg,
+                        onValueChange = { next -> onSetRotation(wrapTransformAngle(next)) },
+                        onEndTransaction = onEndTransaction,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("transform_ruler_angle")
+                    )
+                }
+
+                // 4. Scale
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Scale : ${String.format(Locale.US, "%.2f", scaleVal)}",
+                        color = textPrimary,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                    TransformDottedRuler(
+                        value = scaleVal,
+                        minValue = 0.05f,
+                        maxValue = 25f,
+                        unitPerDot = 0.01f,
+                        dotSpacing = 8.dp,
+                        majorEveryDots = 5,
+                        labelEveryDots = 10,
+                        showBottomDotRow = true,
+                        showBottomPointer = true,
+                        rulerHeight = 40.dp,
+                        trackColor = trackBg,
+                        formatTickLabel = { v -> String.format(Locale.US, "%.1f", v) },
+                        onValueChange = { next -> onSetScale(next.coerceIn(0.05f, 25f)) },
+                        onEndTransaction = onEndTransaction,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("transform_ruler_scale")
+                    )
+                }
+
+                // 5. Mirroring (Flip H | Flip V)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Mirroring",
+                        color = textPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TransformActionIconTile(
+                            label = "Flip H",
+                            selected = selectedLayer.flipH,
+                            enabled = !selectedLayer.locked,
+                            tag = "transform_flip_h_button",
+                            onClick = onToggleFlipH
+                        ) { tint ->
+                            FlipHorizontalGraphicIcon(tint = tint, modifier = Modifier.size(28.dp))
+                        }
+
+                        TransformActionIconTile(
+                            label = "Flip V",
+                            selected = selectedLayer.flipV,
+                            enabled = !selectedLayer.locked,
+                            tag = "transform_flip_v_button",
+                            onClick = onToggleFlipV
+                        ) { tint ->
+                            FlipVerticalGraphicIcon(tint = tint, modifier = Modifier.size(28.dp))
+                        }
+                    }
+                }
+
+                // 6. Fit / Fill (Fit | Fill)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Fit / Fill",
+                        color = textPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TransformActionIconTile(
+                            label = "Fit",
+                            selected = false,
+                            enabled = !selectedLayer.locked,
+                            tag = "transform_fit_button",
+                            onClick = onFit
+                        ) { tint ->
+                            FitCanvasGraphicIcon(tint = tint, modifier = Modifier.size(28.dp))
+                        }
+
+                        TransformActionIconTile(
+                            label = "Fill",
+                            selected = false,
+                            enabled = !selectedLayer.locked,
+                            tag = "transform_fill_button",
+                            onClick = onFill
+                        ) { tint ->
+                            FillCanvasGraphicIcon(tint = tint, modifier = Modifier.size(28.dp))
+                        }
+                    }
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun TransformActionIconTile(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    tag: String,
+    onClick: () -> Unit,
+    iconContent: @Composable (tint: Color) -> Unit
+) {
+    val activeColor = if (selected) StudioAmber else Color(0xFFD6D8DE)
+    val contentTint = if (enabled) activeColor else activeColor.copy(alpha = 0.35f)
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) StudioAmber.copy(alpha = 0.14f) else Color.Transparent)
+            .clickable(enabled = enabled, onClick = onClick)
+            .minimumInteractiveComponentSize()
+            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .semantics { contentDescription = label }
+            .testTag(tag),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        iconContent(contentTint)
+        Text(
+            text = label,
+            color = contentTint,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+        )
+    }
+}
+
+@Composable
+private fun FlipHorizontalGraphicIcon(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val cx = w / 2f
+        val strokeW = 1.8.dp.toPx()
+        // Center vertical mirror line
+        drawLine(
+            color = tint,
+            start = Offset(cx, h * 0.12f),
+            end = Offset(cx, h * 0.88f),
+            strokeWidth = strokeW,
+            cap = StrokeCap.Round
+        )
+        // Left solid triangle pointing toward center
+        val leftTri = Path().apply {
+            moveTo(w * 0.14f, h * 0.22f)
+            lineTo(cx - w * 0.12f, h * 0.50f)
+            lineTo(w * 0.14f, h * 0.78f)
+            close()
+        }
+        drawPath(leftTri, color = tint, style = Stroke(width = strokeW, join = StrokeJoin.Round))
+        // Right mirrored triangle
+        val rightTri = Path().apply {
+            moveTo(w * 0.86f, h * 0.22f)
+            lineTo(cx + w * 0.12f, h * 0.50f)
+            lineTo(w * 0.86f, h * 0.78f)
+            close()
+        }
+        drawPath(rightTri, color = tint.copy(alpha = 0.72f), style = Stroke(width = strokeW, join = StrokeJoin.Round))
+    }
+}
+
+@Composable
+private fun FlipVerticalGraphicIcon(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val cy = h / 2f
+        val strokeW = 1.8.dp.toPx()
+        // Center horizontal mirror line
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.12f, cy),
+            end = Offset(w * 0.88f, cy),
+            strokeWidth = strokeW,
+            cap = StrokeCap.Round
+        )
+        // Top triangle pointing down
+        val topTri = Path().apply {
+            moveTo(w * 0.22f, h * 0.14f)
+            lineTo(w * 0.50f, cy - h * 0.12f)
+            lineTo(w * 0.78f, h * 0.14f)
+            close()
+        }
+        drawPath(topTri, color = tint, style = Stroke(width = strokeW, join = StrokeJoin.Round))
+        // Bottom mirrored triangle pointing up
+        val botTri = Path().apply {
+            moveTo(w * 0.22f, h * 0.86f)
+            lineTo(w * 0.50f, cy + h * 0.12f)
+            lineTo(w * 0.78f, h * 0.86f)
+            close()
+        }
+        drawPath(botTri, color = tint.copy(alpha = 0.72f), style = Stroke(width = strokeW, join = StrokeJoin.Round))
+    }
+}
+
+@Composable
+private fun FitCanvasGraphicIcon(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val strokeW = 1.8.dp.toPx()
+        // Outer canvas frame
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(w * 0.10f, h * 0.18f),
+            size = Size(w * 0.80f, h * 0.64f),
+            cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx()),
+            style = Stroke(width = strokeW)
+        )
+        // Inner fitted rectangle (pillarboxed inside frame)
+        drawRect(
+            color = tint.copy(alpha = 0.48f),
+            topLeft = Offset(w * 0.26f, h * 0.23f),
+            size = Size(w * 0.48f, h * 0.54f)
+        )
+    }
+}
+
+@Composable
+private fun FillCanvasGraphicIcon(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val strokeW = 1.8.dp.toPx()
+        // Inner filled rectangle reaching edges of frame
+        drawRoundRect(
+            color = tint.copy(alpha = 0.48f),
+            topLeft = Offset(w * 0.12f, h * 0.20f),
+            size = Size(w * 0.76f, h * 0.60f),
+            cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+        )
+        // Outer canvas frame
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(w * 0.10f, h * 0.18f),
+            size = Size(w * 0.80f, h * 0.64f),
+            cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx()),
+            style = Stroke(width = strokeW)
+        )
+    }
+}
+
+@Composable
+private fun TransformDottedRuler(
+    value: Float,
+    minValue: Float,
+    maxValue: Float,
+    unitPerDot: Float,
+    dotSpacing: Dp,
+    majorEveryDots: Int,
+    labelEveryDots: Int,
+    showBottomDotRow: Boolean,
+    showBottomPointer: Boolean,
+    rulerHeight: Dp,
+    trackColor: Color,
+    wrapAround: Boolean = false,
+    formatTickLabel: (Float) -> String = { it.roundToInt().toString() },
+    onValueChange: (Float) -> Unit,
+    onEndTransaction: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val density = LocalDensity.current
+    val stepPx = with(density) { dotSpacing.toPx() }.coerceAtLeast(6f)
+    val liveValue by rememberUpdatedState(value)
+    val liveOnValueChange by rememberUpdatedState(onValueChange)
+    val liveOnEndTransaction by rememberUpdatedState(onEndTransaction)
+    var isDragging by remember { mutableStateOf(false) }
+    var internalValue by remember { mutableFloatStateOf(value) }
+    val displayValue = if (isDragging) internalValue else value
+
+    val textPaint = remember(density) {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = android.graphics.Paint.Align.CENTER
+            textSize = with(density) { 11.sp.toPx() }
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .height(rulerHeight)
+            .clipToBounds()
+            .background(trackColor)
+            .pointerInput(minValue, maxValue, unitPerDot, wrapAround, stepPx) {
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        isDragging = true
+                        internalValue = liveValue
+                    },
+                    onDragEnd = {
+                        isDragging = false
+                        liveOnEndTransaction()
+                    },
+                    onDragCancel = {
+                        isDragging = false
+                        liveOnEndTransaction()
+                    }
+                ) { change, dragAmount ->
+                    change.consume()
+                    val deltaUnits = -(dragAmount / stepPx) * unitPerDot
+                    val rawNext = internalValue + deltaUnits
+                    val next = if (wrapAround) {
+                        wrapTransformAngle(rawNext)
+                    } else {
+                        rawNext.coerceIn(minValue, maxValue)
+                    }
+                    internalValue = next
+                    liveOnValueChange(next)
+                }
+            }
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val centerX = size.width * 0.5f
+            val exactDotPos = displayValue / unitPerDot
+            val halfVisibleDots = (size.width / (2f * stepPx)).toInt() + 4
+            val centerIdx = exactDotPos.roundToInt()
+
+            val topDotY = if (showBottomDotRow) 6.dp.toPx() else size.height * 0.55f
+            val bottomDotY = size.height - 6.dp.toPx()
+            val textBaselineY = size.height * 0.5f - (textPaint.ascent() + textPaint.descent()) * 0.5f
+
+            val minorRadius = 1.1.dp.toPx()
+            val majorRadius = 2.3.dp.toPx()
+
+            for (idx in (centerIdx - halfVisibleDots)..(centerIdx + halfVisibleDots)) {
+                val rawTickVal = idx * unitPerDot
+                if (!wrapAround && (rawTickVal < minValue - unitPerDot * 0.25f || rawTickVal > maxValue + unitPerDot * 0.25f)) {
+                    continue
+                }
+                val x = centerX + (idx - exactDotPos) * stepPx
+                if (x < -12f || x > size.width + 12f) continue
+
+                val distFrac = (kotlin.math.abs(x - centerX) / (size.width * 0.5f)).coerceIn(0f, 1f)
+                val fadeAlpha = (1f - distFrac * 0.55f).coerceIn(0.2f, 1f)
+                val isLabelTick = labelEveryDots > 0 && idx % labelEveryDots == 0
+                val isMajorTick = majorEveryDots > 0 && idx % majorEveryDots == 0
+                val dotRadius = if (isMajorTick) majorRadius else minorRadius
+                val dotAlpha = if (isMajorTick) 0.45f * fadeAlpha else 0.24f * fadeAlpha
+                val dotColor = Color.White.copy(alpha = dotAlpha)
+
+                drawCircle(color = dotColor, radius = dotRadius, center = Offset(x, topDotY))
+                if (showBottomDotRow) {
+                    drawCircle(color = dotColor, radius = dotRadius, center = Offset(x, bottomDotY))
+                }
+
+                if (isLabelTick) {
+                    val labelVal = if (wrapAround) wrapTransformAngle(rawTickVal) else rawTickVal
+                    val labelStr = formatTickLabel(labelVal)
+                    val isNearCenter = kotlin.math.abs(x - centerX) < stepPx * 3.5f
+                    textPaint.color = Color.White.copy(
+                        alpha = if (isNearCenter) 0.92f else 0.52f * fadeAlpha
+                    ).toArgb()
+                    drawIntoCanvas { canvas ->
+                        canvas.nativeCanvas.drawText(labelStr, x, textBaselineY, textPaint)
+                    }
+                }
+            }
+
+            // Center white indicator triangles
+            val triHalfW = 4.2.dp.toPx()
+            val triH = 4.2.dp.toPx()
+            val topTipY = if (showBottomDotRow) 4.dp.toPx() else (topDotY - 4.dp.toPx()).coerceAtLeast(3.dp.toPx())
+            val topTriangle = Path().apply {
+                moveTo(centerX - triHalfW, (topTipY - triH).coerceAtLeast(0f))
+                lineTo(centerX + triHalfW, (topTipY - triH).coerceAtLeast(0f))
+                lineTo(centerX, topTipY)
+                close()
+            }
+            drawPath(topTriangle, color = Color.White)
+
+            if (showBottomPointer) {
+                val botTipY = size.height - 4.dp.toPx()
+                val bottomTriangle = Path().apply {
+                    moveTo(centerX - triHalfW, (botTipY + triH).coerceAtMost(size.height))
+                    lineTo(centerX + triHalfW, (botTipY + triH).coerceAtMost(size.height))
+                    lineTo(centerX, botTipY)
+                    close()
+                }
+                drawPath(bottomTriangle, color = Color.White)
+            }
+        }
+    }
+}
+
+private fun wrapTransformAngle(deg: Float): Float {
+    var d = deg % 360f
+    if (d > 180f) d -= 360f
+    if (d < -180f) d += 360f
+    return if (d == -0f) 0f else d
 }
 
 @Composable
