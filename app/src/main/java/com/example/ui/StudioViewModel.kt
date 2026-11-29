@@ -243,26 +243,15 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private val _isEditingFillMedia = MutableStateFlow(false)
     val isEditingFillMedia: StateFlow<Boolean> = _isEditingFillMedia.asStateFlow()
 
-    private val _creatorViewPaused = MutableStateFlow(false)
-    private val _creatorViewEyeGraceVisible = MutableStateFlow(false)
-    private var creatorEyeGraceJob: Job? = null
     private var autoSaveThumbJob: Job? = null
     private var hasSavedCurrentProjectOnce = false
 
     val isCreatorViewActive: StateFlow<Boolean> = combine(
         settings,
-        _creatorViewPaused,
         _activeToolDrawer,
         _document
-    ) { s, paused, tab, doc ->
-        s.creatorViewEnabled && !paused && tab != ToolDrawerTab.NONE && doc.selectedLayerId != null
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
-
-    val showCreatorViewEyeButton: StateFlow<Boolean> = combine(
-        isCreatorViewActive,
-        _creatorViewEyeGraceVisible
-    ) { active, grace ->
-        active || grace
+    ) { s, tab, doc ->
+        s.creatorViewEnabled && tab != ToolDrawerTab.NONE && doc.selectedLayerId != null
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     init {
@@ -298,37 +287,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         _statusBanner.value = null
     }
 
-    private fun resetCreatorViewTransientState() {
-        creatorEyeGraceJob?.cancel()
-        creatorEyeGraceJob = null
-        _creatorViewPaused.value = false
-        _creatorViewEyeGraceVisible.value = false
-    }
-
-    fun onCreatorViewEyeTapped() {
-        if (isCreatorViewActive.value) {
-            creatorEyeGraceJob?.cancel()
-            _creatorViewPaused.value = false
-            _creatorViewEnabledOverride.value = false
-            viewModelScope.launch { settingsRepository.setCreatorViewEnabled(false) }
-            _creatorViewEyeGraceVisible.value = true
-            creatorEyeGraceJob = viewModelScope.launch {
-                delay(3000L)
-                _creatorViewEyeGraceVisible.value = false
-            }
-        } else if (_creatorViewEyeGraceVisible.value) {
-            creatorEyeGraceJob?.cancel()
-            creatorEyeGraceJob = null
-            _creatorViewEyeGraceVisible.value = false
-            _creatorViewPaused.value = false
-            _creatorViewEnabledOverride.value = true
-            viewModelScope.launch { settingsRepository.setCreatorViewEnabled(true) }
-        }
-    }
-
     fun openToolDrawer(tab: ToolDrawerTab) {
         endTransformTransaction()
-        resetCreatorViewTransientState()
         val prevTab = _activeToolDrawer.value
         val nextTab = if (prevTab == tab) ToolDrawerTab.NONE else tab
         _isCornerPinAddPointMode.value = false
@@ -360,7 +320,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun closeToolDrawer() {
         endTransformTransaction()
-        resetCreatorViewTransientState()
         _isCornerPinAddPointMode.value = false
         _isEditingFillMedia.value = false
         if (_activeToolDrawer.value == ToolDrawerTab.CORNER_PIN) {
@@ -376,7 +335,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun confirmCornerPin() {
         endTransformTransaction()
-        resetCreatorViewTransientState()
         _isCornerPinAddPointMode.value = false
         if (_activeToolDrawer.value == ToolDrawerTab.CORNER_PIN) {
             restoreLocksAfterCornerPin()
@@ -399,7 +357,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         endTransformTransaction()
-        resetCreatorViewTransientState()
         _isCornerPinAddPointMode.value = false
         _isEditingFillMedia.value = false
         _eyedropperTarget.value = EyedropperTarget.NONE
@@ -548,7 +505,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setCreatorViewEnabled(enabled: Boolean) {
         _creatorViewEnabledOverride.value = enabled
-        resetCreatorViewTransientState()
         viewModelScope.launch { settingsRepository.setCreatorViewEnabled(enabled) }
     }
 
@@ -615,7 +571,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun createNewProject() {
         activeTransactionBaseline = null
         restoreLocksAfterCornerPin()
-        resetCreatorViewTransientState()
         autoSaveThumbJob?.cancel()
         hasSavedCurrentProjectOnce = false
         undoStack.clear()
@@ -653,7 +608,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val loaded = projectRepository.loadDocument(projectId) ?: return false
         activeTransactionBaseline = null
         restoreLocksAfterCornerPin()
-        resetCreatorViewTransientState()
         autoSaveThumbJob?.cancel()
         hasSavedCurrentProjectOnce = true
         undoStack.clear()
@@ -2187,7 +2141,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 fontRenderEngine = fontRenderEngine,
                 format = format,
                 targetWidth = targetW,
-                targetHeight = targetH
+                targetHeight = targetH,
+                inMemoryBitmaps = _imageBitmaps.value
             )
             res.onSuccess { (file, galleryUri) ->
                 val destText = if (galleryUri != null) "Pictures/PixelForge" else "App Exports"

@@ -156,7 +156,8 @@ class MediaStorageManager(private val context: Context) {
         document: ProjectDocument,
         fontRenderEngine: FontRenderEngine,
         targetWidth: Int = document.canvas.exportWidth,
-        targetHeight: Int = document.canvas.exportHeight
+        targetHeight: Int = document.canvas.exportHeight,
+        inMemoryBitmaps: Map<String, Bitmap> = emptyMap()
     ): Bitmap = withContext(Dispatchers.IO) {
         val output = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
@@ -176,12 +177,15 @@ class MediaStorageManager(private val context: Context) {
                     isNestedInGroup = false,
                     parentOpacity = 1f,
                     parentScale = 1f,
-                    fillMediaCache = fillMediaCache
+                    fillMediaCache = fillMediaCache,
+                    inMemoryBitmaps = inMemoryBitmaps
                 )
             }
         } finally {
-            fillMediaCache.values.forEach { bmp ->
-                if (bmp != null && !bmp.isRecycled) bmp.recycle()
+            fillMediaCache.forEach { (uri, bmp) ->
+                if (bmp != null && !bmp.isRecycled && inMemoryBitmaps[uri] !== bmp) {
+                    bmp.recycle()
+                }
             }
             fillMediaCache.clear()
         }
@@ -191,11 +195,12 @@ class MediaStorageManager(private val context: Context) {
 
     private suspend fun getOrLoadFillBitmap(
         uri: String?,
-        cache: MutableMap<String, Bitmap?>
+        cache: MutableMap<String, Bitmap?>,
+        inMemoryBitmaps: Map<String, Bitmap> = emptyMap()
     ): Bitmap? {
         if (uri.isNullOrBlank()) return null
         if (cache.containsKey(uri)) return cache[uri]
-        val loaded = decodeRgba8888Bitmap(uri, maxDimension = 1440)
+        val loaded = decodeRgba8888Bitmap(uri, maxDimension = 1440) ?: inMemoryBitmaps[uri]
         cache[uri] = loaded
         return loaded
     }
@@ -210,7 +215,8 @@ class MediaStorageManager(private val context: Context) {
         isNestedInGroup: Boolean,
         parentOpacity: Float,
         parentScale: Float,
-        fillMediaCache: MutableMap<String, Bitmap?>
+        fillMediaCache: MutableMap<String, Bitmap?>,
+        inMemoryBitmaps: Map<String, Bitmap> = emptyMap()
     ) {
         if (!layer.visible) return
         val cx = if (isNestedInGroup) targetWidth * layer.offsetXNorm else targetWidth * (0.5f + layer.offsetXNorm)
@@ -218,7 +224,7 @@ class MediaStorageManager(private val context: Context) {
         val effectiveOpacity = (layer.opacity * parentOpacity).coerceIn(0f, 1f)
         val cumulativeScale = (layer.scale * parentScale).coerceAtLeast(0.05f)
         val layerAlphaInt = (effectiveOpacity * 255f).roundToInt().coerceIn(0, 255)
-        val fillMediaBmp = getOrLoadFillBitmap(layer.fillStyle.fillMediaUri, fillMediaCache)
+        val fillMediaBmp = getOrLoadFillBitmap(layer.fillStyle.fillMediaUri, fillMediaCache, inMemoryBitmaps)
 
         canvas.save()
         canvas.translate(cx, cy)
@@ -246,7 +252,8 @@ class MediaStorageManager(private val context: Context) {
                             isNestedInGroup = true,
                             parentOpacity = effectiveOpacity,
                             parentScale = cumulativeScale,
-                            fillMediaCache = fillMediaCache
+                            fillMediaCache = fillMediaCache,
+                            inMemoryBitmaps = inMemoryBitmaps
                         )
                     }
                 } else {
@@ -270,7 +277,8 @@ class MediaStorageManager(private val context: Context) {
                             isNestedInGroup = true,
                             parentOpacity = 1f,
                             parentScale = cumulativeScale,
-                            fillMediaCache = fillMediaCache
+                            fillMediaCache = fillMediaCache,
+                            inMemoryBitmaps = inMemoryBitmaps
                         )
                     }
                     val eff = LayerEffectsHelper.applyFillAndOuterEffects(
@@ -313,7 +321,11 @@ class MediaStorageManager(private val context: Context) {
                 }
             }
             is ImageLayer -> {
-                decodeRgba8888Bitmap(layer.uriString, maxDimension = null)?.let { rawBmp ->
+                val decodedBmp = decodeRgba8888Bitmap(layer.uriString, maxDimension = null)
+                val fallbackBmp = inMemoryBitmaps[layer.uriString]?.takeIf { !it.isRecycled }
+                val rawBmp = decodedBmp ?: fallbackBmp
+                val shouldRecycleRaw = decodedBmp != null
+                if (rawBmp != null) {
                     val bmp = if (layer.adjustments.sharpness > 0.01f) {
                         applySharpenBitmap(rawBmp, layer.adjustments.sharpness)
                     } else {
@@ -328,12 +340,10 @@ class MediaStorageManager(private val context: Context) {
                     )
                     val croppedW = srcRect.width().coerceAtLeast(1)
                     val croppedH = srcRect.height().coerceAtLeast(1)
-                    val fitScale = min(
-                        (targetWidth * 0.85f) / croppedW,
-                        (targetHeight * 0.85f) / croppedH
-                    )
-                    val drawW = croppedW * fitScale
-                    val drawH = croppedH * fitScale
+                    val baseUnitPx = min(targetWidth, targetHeight).toFloat()
+                    val imgRatio = croppedW.toFloat() / croppedH.toFloat()
+                    val drawW = if (imgRatio >= 1f) baseUnitPx * 0.85f else baseUnitPx * 0.85f * imgRatio
+                    val drawH = if (imgRatio >= 1f) baseUnitPx * 0.85f / imgRatio else baseUnitPx * 0.85f
                     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
                         if (!layer.adjustments.isIdentity()) {
                             colorFilter = ColorMatrixColorFilter(buildColorMatrix(layer.adjustments))
@@ -454,8 +464,8 @@ class MediaStorageManager(private val context: Context) {
                         eff.bitmap.recycle()
                     }
 
-                    if (bmp !== rawBmp) bmp.recycle()
-                    rawBmp.recycle()
+                    if (bmp !== rawBmp && !bmp.isRecycled) bmp.recycle()
+                    if (shouldRecycleRaw && !rawBmp.isRecycled) rawBmp.recycle()
                 }
             }
             is TextLayer -> {
@@ -509,9 +519,15 @@ class MediaStorageManager(private val context: Context) {
                         .coerceAtLeast(1f)
                     val texW = (boxW * texScale).roundToInt().coerceIn(24, 1600)
                     val texH = (boxH * texScale).roundToInt().coerceIn(24, 1600)
-                    val textBmp = Bitmap.createBitmap(texW, texH, Bitmap.Config.ARGB_8888)
+                    val shadowBleed = if (layer.shadowEnabled) {
+                        ((layer.shadowRadius + layer.shadowDistance) * (effPx / 36f) * texScale * 1.6f)
+                            .roundToInt().coerceIn(0, 240)
+                    } else 0
+                    val fullTexW = (texW + shadowBleed * 2).coerceAtMost(2000)
+                    val fullTexH = (texH + shadowBleed * 2).coerceAtMost(2000)
+                    val textBmp = Bitmap.createBitmap(fullTexW, fullTexH, Bitmap.Config.ARGB_8888)
                     val tc = Canvas(textBmp)
-                    tc.translate(texW / 2f, texH / 2f)
+                    tc.translate(fullTexW / 2f, fullTexH / 2f)
                     fontRenderEngine.drawTextLayerOnCanvas(
                         canvas = tc,
                         layer = layer.copy(opacity = 1f),
@@ -597,7 +613,8 @@ class MediaStorageManager(private val context: Context) {
         fontRenderEngine: FontRenderEngine,
         format: ExportImageFormat,
         targetWidth: Int,
-        targetHeight: Int
+        targetHeight: Int,
+        inMemoryBitmaps: Map<String, Bitmap> = emptyMap()
     ): Result<Pair<File, Uri?>> = withContext(Dispatchers.IO) {
         runCatching {
             val safeW = targetWidth.coerceIn(64, 8192)
@@ -607,7 +624,13 @@ class MediaStorageManager(private val context: Context) {
             val fileName = "PixelForge_${System.currentTimeMillis()}.${format.ext}"
             val outFile = File(exportsDir, fileName)
 
-            val rendered = renderProjectToBitmap(document, fontRenderEngine, safeW, safeH)
+            val rendered = renderProjectToBitmap(
+                document = document,
+                fontRenderEngine = fontRenderEngine,
+                targetWidth = safeW,
+                targetHeight = safeH,
+                inMemoryBitmaps = inMemoryBitmaps
+            )
             val finalBitmap = if (format == ExportImageFormat.JPG) {
                 val opaque = Bitmap.createBitmap(safeW, safeH, Bitmap.Config.ARGB_8888)
                 val c = Canvas(opaque)

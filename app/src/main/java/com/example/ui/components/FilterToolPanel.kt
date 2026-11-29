@@ -1,8 +1,11 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,8 +43,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -53,7 +59,11 @@ import com.example.ui.EyedropperTarget
 import com.example.ui.theme.StudioAmber
 import com.example.ui.theme.StudioAzure
 import com.example.ui.theme.StudioEmerald
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 private enum class FilterSubTab(val label: String) {
     BLEND("Blend"),
@@ -155,6 +165,8 @@ fun FilterToolPanel(
                 val shadowOn = if (textLayer != null) textLayer.shadowEnabled else eff.shadowEnabled
                 val shadowR = if (textLayer != null) textLayer.shadowRadius else eff.shadowRadius
                 val shadowCol = if (textLayer != null) textLayer.shadowColorArgb else eff.shadowColorArgb
+                val shadowAngle = if (textLayer != null) textLayer.shadowAngleDeg else eff.shadowAngleDeg
+                val shadowDist = if (textLayer != null) textLayer.shadowDistance else eff.shadowDistance
 
                 // 1. Stroke
                 Row(
@@ -237,6 +249,92 @@ fun FilterToolPanel(
                         valueRange = 1f..36f,
                         modifier = Modifier.testTag("filter_shadow_radius_slider")
                     )
+
+                    val isNormalDirection = shadowDist <= 0.1f
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isNormalDirection) {
+                                "Direction: Normal"
+                            } else {
+                                "Direction: ${shadowAngle.roundToInt()}° • ${shadowDist.roundToInt()}px"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        FilterChip(
+                            selected = isNormalDirection,
+                            onClick = {
+                                onUpdateEffectStyleTransient {
+                                    it.copy(
+                                        shadowEnabled = true,
+                                        shadowAngleDeg = 0f,
+                                        shadowDistance = 0f
+                                    )
+                                }
+                                onEndTransaction()
+                            },
+                            label = { Text("Normal", fontWeight = FontWeight.SemiBold) },
+                            modifier = Modifier.testTag("filter_shadow_normal_chip")
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ShadowDirectionDial(
+                            angleDeg = shadowAngle,
+                            distance = shadowDist,
+                            onAngleChanged = { deg ->
+                                onUpdateEffectStyleTransient { prev ->
+                                    prev.copy(
+                                        shadowEnabled = true,
+                                        shadowAngleDeg = deg,
+                                        shadowDistance = if (prev.shadowDistance < 0.5f) 8f else prev.shadowDistance
+                                    )
+                                }
+                            },
+                            onGestureEnd = onEndTransaction
+                        )
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Offset Distance",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = if (isNormalDirection) "Normal" else "${shadowDist.roundToInt()}px",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Slider(
+                                value = shadowDist.coerceIn(0f, 48f),
+                                onValueChange = { d ->
+                                    onUpdateEffectStyleTransient {
+                                        it.copy(shadowEnabled = true, shadowDistance = d)
+                                    }
+                                },
+                                onValueChangeFinished = onEndTransaction,
+                                valueRange = 0f..48f,
+                                modifier = Modifier.testTag("filter_shadow_distance_slider")
+                            )
+                        }
+                    }
+
                     FilterColorSwatchesRow(
                         selectedArgb = shadowCol,
                         tagPrefix = "filter_shadow_color",
@@ -537,5 +635,85 @@ private fun FilterPaletteButton(
             tint = Color.White,
             modifier = Modifier.size(15.dp)
         )
+    }
+}
+
+@Composable
+private fun ShadowDirectionDial(
+    angleDeg: Float,
+    distance: Float,
+    onAngleChanged: (Float) -> Unit,
+    onGestureEnd: () -> Unit
+) {
+    val ringColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+    val fillColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+    val isNormal = distance <= 0.1f
+
+    fun computeAngle(pos: Offset, sizePx: Float): Float {
+        val cx = sizePx / 2f
+        val cy = sizePx / 2f
+        val rawDeg = Math.toDegrees(atan2((pos.y - cy).toDouble(), (pos.x - cx).toDouble())).toFloat()
+        return ((rawDeg % 360f) + 360f) % 360f
+    }
+
+    Canvas(
+        modifier = Modifier
+            .size(76.dp)
+            .clip(CircleShape)
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    onAngleChanged(computeAngle(offset, size.width.toFloat()))
+                    onGestureEnd()
+                }
+            }
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragEnd = { onGestureEnd() },
+                    onDragCancel = { onGestureEnd() }
+                ) { change, _ ->
+                    change.consume()
+                    onAngleChanged(computeAngle(change.position, size.width.toFloat()))
+                }
+            }
+            .testTag("filter_shadow_angle_dial")
+    ) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val radius = (size.minDimension / 2f) - 4.dp.toPx()
+
+        drawCircle(color = fillColor, radius = radius, center = center)
+        drawCircle(color = ringColor, radius = radius, center = center, style = Stroke(width = 1.5.dp.toPx()))
+
+        // 8 compass ticks (45 deg intervals)
+        for (i in 0 until 8) {
+            val tickRad = i * (PI / 4.0)
+            val rIn = radius * 0.80f
+            val rOut = radius * 0.94f
+            drawLine(
+                color = ringColor,
+                start = Offset(
+                    center.x + (cos(tickRad) * rIn).toFloat(),
+                    center.y + (sin(tickRad) * rIn).toFloat()
+                ),
+                end = Offset(
+                    center.x + (cos(tickRad) * rOut).toFloat(),
+                    center.y + (sin(tickRad) * rOut).toFloat()
+                ),
+                strokeWidth = 1.2.dp.toPx()
+            )
+        }
+
+        if (isNormal) {
+            drawCircle(color = StudioAzure, radius = 6.dp.toPx(), center = center)
+        } else {
+            val rad = Math.toRadians(angleDeg.toDouble())
+            val handleDist = radius * 0.68f
+            val tip = Offset(
+                center.x + (cos(rad) * handleDist).toFloat(),
+                center.y + (sin(rad) * handleDist).toFloat()
+            )
+            drawCircle(color = ringColor, radius = 3.dp.toPx(), center = center)
+            drawLine(color = StudioAzure, start = center, end = tip, strokeWidth = 2.5.dp.toPx())
+            drawCircle(color = StudioAmber, radius = 6.5.dp.toPx(), center = tip)
+        }
     }
 }

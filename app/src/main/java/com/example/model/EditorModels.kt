@@ -297,7 +297,9 @@ data class LayerEffectStyle(
     val strokeWidth: Float = 0f,
     val shadowEnabled: Boolean = false,
     val shadowColorArgb: Long = 0xAA000000L,
-    val shadowRadius: Float = 8f
+    val shadowRadius: Float = 8f,
+    val shadowAngleDeg: Float = 0f,
+    val shadowDistance: Float = 0f
 ) {
     fun hasEffects(): Boolean = strokeWidth > 0.01f || shadowEnabled
 }
@@ -464,6 +466,8 @@ data class TextLayer(
     val shadowEnabled: Boolean = false,
     val shadowColorArgb: Long = 0xAA000000,
     val shadowRadius: Float = 8f,
+    val shadowAngleDeg: Float = 0f,
+    val shadowDistance: Float = 0f,
     val letterSpacing: Float = 0f,
     val align: TextAlignOption = TextAlignOption.CENTER,
     val isBold: Boolean = false,
@@ -494,7 +498,9 @@ data class TextLayer(
             strokeWidth = strokeWidth,
             shadowEnabled = shadowEnabled,
             shadowColorArgb = shadowColorArgb,
-            shadowRadius = shadowRadius
+            shadowRadius = shadowRadius,
+            shadowAngleDeg = shadowAngleDeg,
+            shadowDistance = shadowDistance
         )
 
     override fun withBaseTransform(
@@ -541,7 +547,9 @@ data class TextLayer(
         strokeWidth = effectStyle.strokeWidth,
         shadowEnabled = effectStyle.shadowEnabled,
         shadowColorArgb = effectStyle.shadowColorArgb,
-        shadowRadius = effectStyle.shadowRadius
+        shadowRadius = effectStyle.shadowRadius,
+        shadowAngleDeg = effectStyle.shadowAngleDeg,
+        shadowDistance = effectStyle.shadowDistance
     )
 
     fun withTextWrapWidth(wrapWidthNorm: Float?): TextLayer = copy(wrapWidthNorm = wrapWidthNorm)
@@ -618,7 +626,7 @@ enum class ExportImageFormat(val label: String, val ext: String, val mimeType: S
 }
 
 enum class ExportResolutionPreset(val label: String) {
-    RES_4K("4K"),
+    RES_4K("Default"),
     RES_2K("2K"),
     CUSTOM("Custom")
 }

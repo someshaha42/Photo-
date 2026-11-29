@@ -365,16 +365,20 @@ fun EditorCanvasViewport(
                     translationY = canvasPan.second
                 }
                 .clip(RoundedCornerShape(4.dp))
-                .border(
-                    width = 1.5.dp,
-                    color = when {
-                        isEyedropperActive -> StudioAmber
-                        isCropMode -> StudioEmerald
-                        isCornerPinMode -> StudioAzure
-                        isZoomMode -> StudioAzure
-                        else -> MaterialTheme.colorScheme.outline
-                    },
-                    shape = RoundedCornerShape(4.dp)
+                .then(
+                    if (!isCreatorViewActive || isPreviewMirror) {
+                        Modifier.border(
+                            width = 1.5.dp,
+                            color = when {
+                                isEyedropperActive -> StudioAmber
+                                isCropMode -> StudioEmerald
+                                isCornerPinMode -> StudioAzure
+                                isZoomMode -> StudioAzure
+                                else -> MaterialTheme.colorScheme.outline
+                            },
+                            shape = RoundedCornerShape(4.dp)
+                        )
+                    } else Modifier
                 )
                 .clipToBounds()
                 .testTag("editor_canvas_viewport")
@@ -1554,6 +1558,8 @@ private fun RenderCanvasLayerNode(
                         layer.shadowEnabled,
                         layer.shadowRadius,
                         layer.shadowColorArgb,
+                        layer.shadowAngleDeg,
+                        layer.shadowDistance,
                         layer.strokeWidth,
                         layer.strokeColorArgb,
                         layer.bgPillEnabled,
@@ -1571,9 +1577,15 @@ private fun RenderCanvasLayerNode(
                     ) {
                         val tw = (boxWpx * texScale).roundToInt().coerceIn(24, 1200)
                         val th = (boxHpx * texScale).roundToInt().coerceIn(24, 1200)
-                        val rawTxtBmp = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888).also { bmp ->
+                        val shadowBleed = if (layer.shadowEnabled) {
+                            ((layer.shadowRadius + layer.shadowDistance) * (effPx / 36f) * texScale * 1.6f)
+                                .roundToInt().coerceIn(0, 180)
+                        } else 0
+                        val fullTw = (tw + shadowBleed * 2).coerceAtMost(1560)
+                        val fullTh = (th + shadowBleed * 2).coerceAtMost(1560)
+                        val rawTxtBmp = Bitmap.createBitmap(fullTw, fullTh, Bitmap.Config.ARGB_8888).also { bmp ->
                             val tc = AndroidCanvas(bmp)
-                            tc.translate(tw / 2f, th / 2f)
+                            tc.translate(fullTw / 2f, fullTh / 2f)
                             fontRenderEngine.drawTextLayerOnCanvas(
                                 canvas = tc,
                                 layer = layer.copy(opacity = 1f),

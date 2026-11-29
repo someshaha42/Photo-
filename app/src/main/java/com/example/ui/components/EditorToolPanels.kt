@@ -1594,8 +1594,11 @@ fun SaveExportDialog(
     onExport: (format: ExportImageFormat, preset: ExportResolutionPreset, customW: Int, customH: Int) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val normalizedInitialPreset = if (initialPreset == ExportResolutionPreset.RES_2K) {
+        ExportResolutionPreset.RES_4K
+    } else initialPreset
     var selectedFormat by remember(initialFormat) { mutableStateOf(initialFormat) }
-    var selectedPreset by remember(initialPreset) { mutableStateOf(initialPreset) }
+    var selectedPreset by remember(normalizedInitialPreset) { mutableStateOf(normalizedInitialPreset) }
     var customWText by remember(initialCustomWidth) { mutableStateOf(initialCustomWidth.toString()) }
     var customHText by remember(initialCustomHeight) { mutableStateOf(initialCustomHeight.toString()) }
 
@@ -1645,15 +1648,15 @@ fun SaveExportDialog(
                     }
                 }
 
-                // Resolution Presets: 4K | 2K | Custom (persistent!)
+                // Quality Presets: Default (4K) | Custom
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "Resolution",
+                        text = "Quality",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ExportResolutionPreset.entries.forEach { preset ->
+                        listOf(ExportResolutionPreset.RES_4K, ExportResolutionPreset.CUSTOM).forEach { preset ->
                             FilterChip(
                                 selected = selectedPreset == preset,
                                 onClick = { selectedPreset = preset },

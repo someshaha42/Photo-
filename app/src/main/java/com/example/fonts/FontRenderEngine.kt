@@ -205,9 +205,11 @@ class FontRenderEngine(private val context: Context) {
             }
             if (layer.shadowEnabled) {
                 val scaleRatio = effectiveFontSizePx / 36f
-                val radius = (layer.shadowRadius.coerceAtLeast(2f) * scaleRatio).coerceIn(1f, 120f)
-                val dx = (2f * scaleRatio).coerceIn(-80f, 80f)
-                val dy = (3f * scaleRatio).coerceIn(-80f, 80f)
+                val radius = (layer.shadowRadius.coerceAtLeast(1f) * scaleRatio).coerceIn(1f, 120f)
+                val distPx = (layer.shadowDistance.coerceIn(0f, 64f) * scaleRatio).coerceIn(0f, 120f)
+                val angleRad = Math.toRadians(layer.shadowAngleDeg.toDouble())
+                val dx = (kotlin.math.cos(angleRad) * distPx).toFloat().coerceIn(-120f, 120f)
+                val dy = (kotlin.math.sin(angleRad) * distPx).toFloat().coerceIn(-120f, 120f)
                 setShadowLayer(radius, dx, dy, layer.shadowColorArgb.toInt())
             }
         }

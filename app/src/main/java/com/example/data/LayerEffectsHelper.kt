@@ -162,7 +162,9 @@ object LayerEffectsHelper {
         val h = sourceBmp.height.coerceAtLeast(1)
         val strokePx = if (hasStroke) (effectStyle.strokeWidth * effectScale).coerceIn(1f, 80f) else 0f
         val shadowRadPx = if (hasShadow) (effectStyle.shadowRadius * effectScale).coerceIn(1f, 90f) else 0f
-        val pad = ceil(max(strokePx * 1.35f, shadowRadPx * 1.5f + 6f)).coerceIn(0f, 140f)
+        val shadowDistPx = if (hasShadow) (effectStyle.shadowDistance.coerceIn(0f, 64f) * effectScale) else 0f
+        val shadowPad = if (hasShadow) shadowRadPx * 1.5f + shadowDistPx + 6f else 0f
+        val pad = ceil(max(strokePx * 1.35f, shadowPad)).coerceIn(0f, 220f)
         val padInt = pad.roundToInt()
 
         val outW = (w + padInt * 2).coerceIn(1, 2400)
@@ -220,8 +222,9 @@ object LayerEffectsHelper {
                 color = effectStyle.shadowColorArgb.toInt()
                 maskFilter = BlurMaskFilter(shadowRadPx, BlurMaskFilter.Blur.NORMAL)
             }
-            val dx = 2f * effectScale
-            val dy = 4f * effectScale
+            val angleRad = Math.toRadians(effectStyle.shadowAngleDeg.toDouble())
+            val dx = (kotlin.math.cos(angleRad) * shadowDistPx).toFloat()
+            val dy = (kotlin.math.sin(angleRad) * shadowDistPx).toFloat()
             canvas.drawBitmap(alphaMask, nomLeft + dx, nomTop + dy, shadowPaint)
         }
 

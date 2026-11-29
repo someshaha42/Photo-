@@ -73,7 +73,6 @@ import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -214,7 +213,6 @@ fun EditorScreen(
     val isCornerPinAddPointMode by viewModel.isCornerPinAddPointMode.collectAsStateWithLifecycle()
     val isEditingFillMedia by viewModel.isEditingFillMedia.collectAsStateWithLifecycle()
     val isCreatorViewActive by viewModel.isCreatorViewActive.collectAsStateWithLifecycle()
-    val showCreatorViewEyeButton by viewModel.showCreatorViewEyeButton.collectAsStateWithLifecycle()
 
     var showAddMenu by remember { mutableStateOf(false) }
     var showThreeDotMenu by remember { mutableStateOf(false) }
@@ -645,9 +643,6 @@ fun EditorScreen(
         var layersBtnOffset by remember { mutableStateOf(Offset.Zero) }
         var layersBtnDragged by remember { mutableStateOf(false) }
         var layersBtnSize by remember { mutableStateOf(IntSize.Zero) }
-        var creatorEyeOffset by remember { mutableStateOf(Offset.Zero) }
-        var creatorEyeDragged by remember { mutableStateOf(false) }
-        var creatorEyeSize by remember { mutableStateOf(IntSize.Zero) }
 
         BoxWithConstraints(
             modifier = Modifier
@@ -1305,68 +1300,7 @@ fun EditorScreen(
                 }
             }
 
-            // Creator View Movable Floating Eye Button (Bottom-Right default, visible while active + 3s grace)
-            if (showCreatorViewEyeButton) {
-                val eyeFallbackPx = with(density) { 48.dp.toPx() }
-                val eW = if (creatorEyeSize.width > 0) creatorEyeSize.width.toFloat() else eyeFallbackPx
-                val eH = if (creatorEyeSize.height > 0) creatorEyeSize.height.toFloat() else eyeFallbackPx
-                val defaultEyePos = Offset(
-                    x = (availWpx - eW - with(density) { 14.dp.toPx() }).coerceAtLeast(0f),
-                    y = (availHpx - eH - with(density) { 18.dp.toPx() }).coerceAtLeast(0f)
-                )
-                val effectiveEyePos = if (creatorEyeDragged) {
-                    Offset(
-                        creatorEyeOffset.x.coerceIn(0f, (availWpx - eW).coerceAtLeast(0f)),
-                        creatorEyeOffset.y.coerceIn(0f, (availHpx - eH).coerceAtLeast(0f))
-                    )
-                } else defaultEyePos
-
-                Surface(
-                    shape = CircleShape,
-                    color = if (isCreatorViewActive) Color.Black.copy(alpha = 0.78f) else StudioAmber,
-                    contentColor = if (isCreatorViewActive) Color.White else Color.Black,
-                    shadowElevation = 6.dp,
-                    modifier = Modifier
-                        .offset { IntOffset(effectiveEyePos.x.roundToInt(), effectiveEyePos.y.roundToInt()) }
-                        .onSizeChanged { creatorEyeSize = it }
-                        .pointerInput(availWpx, availHpx) {
-                            detectDragGestures(
-                                onDragStart = {
-                                    if (!creatorEyeDragged) {
-                                        creatorEyeOffset = defaultEyePos
-                                        creatorEyeDragged = true
-                                    }
-                                },
-                                onDrag = { change, dragAmount ->
-                                    change.consume()
-                                    val w = if (creatorEyeSize.width > 0) creatorEyeSize.width.toFloat() else eyeFallbackPx
-                                    val h = if (creatorEyeSize.height > 0) creatorEyeSize.height.toFloat() else eyeFallbackPx
-                                    creatorEyeOffset = Offset(
-                                        x = (creatorEyeOffset.x + dragAmount.x).coerceIn(0f, (availWpx - w).coerceAtLeast(0f)),
-                                        y = (creatorEyeOffset.y + dragAmount.y).coerceIn(0f, (availHpx - h).coerceAtLeast(0f))
-                                    )
-                                }
-                            )
-                        }
-                        .clip(CircleShape)
-                        .clickable { viewModel.onCreatorViewEyeTapped() }
-                        .minimumInteractiveComponentSize()
-                        .testTag("creator_view_eye_button")
-                ) {
-                    Box(
-                        modifier = Modifier.size(48.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (isCreatorViewActive) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                            contentDescription = if (isCreatorViewActive) "Turn off Creator View" else "Re-enable Creator View",
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-            }
-
-            // Floating 2-Second Long-Press Hide Tab Prompt
+            // Floating 1.3-Second Long-Press Hide Tab Prompt
             val hidePromptTarget = pendingHideTab
             if (hidePromptTarget != null) {
                 Box(
@@ -1648,12 +1582,12 @@ private fun EditorSettingsSheetContent(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Hold Tab to Hide (2s)",
+                            text = "Hold Tab to Hide (1.3s)",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Press & hold any editor tab for 2 seconds to hide it",
+                            text = "Press & hold any editor tab for 1.3 seconds to hide it",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -2024,13 +1958,13 @@ private fun BottomDockPageGrid(
 }
 
 /**
- * Fires [onHoldTriggered] when user presses & holds cleanly (within touch slop) for [holdMillis] (default 2s),
+ * Fires [onHoldTriggered] when user presses & holds cleanly (within touch slop) for [holdMillis] (default 1.3s),
  * consuming the release so click handlers do not also trigger, while staying transparent to normal clicks & swipes.
  */
 private fun Modifier.onTwoSecondHold(
     key: Any,
     enabled: Boolean,
-    holdMillis: Long = 2000L,
+    holdMillis: Long = 1300L,
     onHoldTriggered: () -> Unit
 ): Modifier = if (!enabled) this else pointerInput(key, enabled) {
     coroutineScope {

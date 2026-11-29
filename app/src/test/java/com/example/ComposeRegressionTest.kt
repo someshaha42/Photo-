@@ -936,6 +936,13 @@ class ComposeRegressionTest {
 
         composeRule.onNodeWithTag("filter_shadow_toggle").performScrollTo().performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("filter_shadow_normal_chip").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("filter_shadow_angle_dial").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("filter_shadow_distance_slider").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("filter_shadow_angle_dial").performTouchInput {
+            click(Offset(right - 8f, centerY))
+        }
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("filter_shadow_color_palette").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("filter_shadow_color_eyedropper").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
@@ -972,10 +979,10 @@ class ComposeRegressionTest {
         assertTrue("Zoom button moves horizontally", zoomAfter.left < zoomBefore.left)
         assertTrue("Zoom button moves vertically", zoomAfter.top > zoomBefore.top)
 
-        // 2. 2-second hold on top_tool_crop opens Hide Tab prompt ("Not" left cancels, "Hide" right hides)
+        // 2. 1.3-second hold on top_tool_crop opens Hide Tab prompt ("Not" left cancels, "Hide" right hides)
         composeRule.onNodeWithTag("top_tool_crop").performTouchInput {
             down(center)
-            advanceEventTime(2100L)
+            advanceEventTime(1350L)
             up()
         }
         composeRule.waitForIdle()
@@ -1010,7 +1017,7 @@ class ComposeRegressionTest {
     }
 
     @Test
-    fun creatorViewIsolatesSelectedLayerAndShowsMovableEyeWithThreeSecondGrace() {
+    fun creatorViewIsolatesSelectedLayerWithoutEyeButtonAndExitsOnTabClose() {
         val vm = StudioViewModel(ApplicationProvider.getApplicationContext())
         vm.createNewProject()
         vm.addTextLayer("CREATOR")
@@ -1028,42 +1035,33 @@ class ComposeRegressionTest {
         }
         composeRule.waitForIdle()
 
-        // Turn ON Creator View
+        // Turn ON Creator View from Settings
         composeRule.runOnUiThread { vm.setCreatorViewEnabled(true) }
         composeRule.waitForIdle()
 
         assertTrue(vm.isCreatorViewActive.value)
         composeRule.onNodeWithTag("creator_active_tab_button").assertIsDisplayed()
         composeRule.onNodeWithTag("tool_drawer_container").assertIsDisplayed()
-        composeRule.onNodeWithTag("creator_view_eye_button").assertIsDisplayed()
+        assertFalse(
+            "Floating Creator Eye button must not be shown",
+            composeRule.onAllNodesWithTag("creator_view_eye_button").fetchSemanticsNodes().isNotEmpty()
+        )
         assertFalse("Top add button must be hidden in Creator View", composeRule.onAllNodesWithTag("top_add_button").fetchSemanticsNodes().isNotEmpty())
         assertFalse("Bottom dock must be hidden in Creator View", composeRule.onAllNodesWithTag("bottom_tool_rotate").fetchSemanticsNodes().isNotEmpty())
 
-        // Drag floating Eye button freely in X/Y
-        val eyeBefore = composeRule.onNodeWithTag("creator_view_eye_button").getBoundsInRoot()
-        composeRule.onNodeWithTag("creator_view_eye_button").performTouchInput {
-            down(center)
-            moveBy(Offset(-45f, -65f))
-            up()
-        }
-        composeRule.waitForIdle()
-        val eyeAfter = composeRule.onNodeWithTag("creator_view_eye_button").getBoundsInRoot()
-        assertTrue("Creator Eye drags freely in X/Y", eyeAfter.left < eyeBefore.left && eyeAfter.top < eyeBefore.top)
-
-        // Tap Eye button -> Creator View turns OFF immediately, chrome restores, Eye stays visible for 3s
-        composeRule.onNodeWithTag("creator_view_eye_button").performClick()
+        // Exiting the active tool tab automatically returns Creator View to normal while keeping setting enabled
+        composeRule.onNodeWithTag("creator_active_tab_button").performClick()
         composeRule.waitForIdle()
         assertFalse(vm.isCreatorViewActive.value)
         composeRule.onNodeWithTag("top_add_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("creator_view_eye_button").assertIsDisplayed()
 
-        // After > 3s with no second tap, Eye button disappears automatically
-        org.robolectric.shadows.ShadowLooper.idleMainLooper(3150L, java.util.concurrent.TimeUnit.MILLISECONDS)
+        // Opening Save dialog shows Quality: Default & Custom (without 2K)
+        composeRule.onNodeWithTag("save_project_button").performClick()
         composeRule.waitForIdle()
-        assertFalse(
-            "Creator Eye button must vanish after 3s grace period",
-            composeRule.onAllNodesWithTag("creator_view_eye_button").fetchSemanticsNodes().isNotEmpty()
-        )
+        composeRule.onNodeWithText("Quality").assertIsDisplayed()
+        composeRule.onNodeWithTag("export_res_res_4k").assertIsDisplayed()
+        composeRule.onNodeWithTag("export_res_custom").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithTag("export_res_res_2k").fetchSemanticsNodes().size)
     }
 
     @Test

@@ -24,7 +24,7 @@ data class AppSettings(
     val emojiSourceMode: EmojiSourceMode = EmojiSourceMode.SYSTEM,
     val appEmojiFontId: String? = null,
     val exportFormat: ExportImageFormat = ExportImageFormat.PNG,
-    val exportResolutionPreset: ExportResolutionPreset = ExportResolutionPreset.RES_2K,
+    val exportResolutionPreset: ExportResolutionPreset = ExportResolutionPreset.RES_4K,
     val exportCustomWidth: Int = 1080,
     val exportCustomHeight: Int = 1080,
     val previewWindowEnabled: Boolean = false,
@@ -59,9 +59,10 @@ class SettingsRepository(private val context: Context) {
         val expFormat = runCatching {
             ExportImageFormat.valueOf(prefs[Keys.EXPORT_FORMAT] ?: ExportImageFormat.PNG.name)
         }.getOrDefault(ExportImageFormat.PNG)
-        val expPreset = runCatching {
-            ExportResolutionPreset.valueOf(prefs[Keys.EXPORT_RES_PRESET] ?: ExportResolutionPreset.RES_2K.name)
-        }.getOrDefault(ExportResolutionPreset.RES_2K)
+        val parsedPreset = runCatching {
+            ExportResolutionPreset.valueOf(prefs[Keys.EXPORT_RES_PRESET] ?: ExportResolutionPreset.RES_4K.name)
+        }.getOrDefault(ExportResolutionPreset.RES_4K)
+        val expPreset = if (parsedPreset == ExportResolutionPreset.RES_2K) ExportResolutionPreset.RES_4K else parsedPreset
         val hiddenSet = (prefs[Keys.HIDDEN_TAB_IDS] ?: "")
             .split(',')
             .map { it.trim() }
