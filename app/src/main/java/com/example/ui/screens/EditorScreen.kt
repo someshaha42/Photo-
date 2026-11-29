@@ -149,10 +149,12 @@ import com.example.ui.components.FloatingEyedropperOverlay
 import com.example.ui.components.FontBrowserToolPanel
 import com.example.ui.components.HorizontalLayerStrip
 import com.example.ui.components.LayersSideDrawer
+import com.example.ui.components.LineSpacingToolPanel
 import com.example.ui.components.MyProjectsSideDrawer
 import com.example.ui.components.PendingPhotoCropOverlay
 import com.example.ui.components.RotateTransformPanel
 import com.example.ui.components.SaveExportDialog
+import com.example.ui.components.SpacingToolPanel
 import com.example.ui.components.TextToolPanel
 import com.example.ui.theme.StudioAmber
 import com.example.ui.theme.StudioAzure
@@ -179,6 +181,7 @@ fun EditorScreen(
     onNavigateBack: () -> Unit,
     onPickPhotosDirect: () -> Unit,
     onPickFillMediaDirect: () -> Unit = {},
+    onPickBackgroundImageDirect: () -> Unit = {},
     onOpenFontLibrary: () -> Unit,
     onImportFontsClick: () -> Unit = onOpenFontLibrary,
     onImportArchiveClick: () -> Unit = onOpenFontLibrary

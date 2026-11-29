@@ -19,6 +19,7 @@ import com.example.fonts.FontRepository
 import com.example.fonts.FontSource
 import com.example.fonts.ImportHistoryEntry
 import com.example.model.BackgroundConfig
+import com.example.model.BackgroundMode
 import com.example.model.CanvasDimensions
 import com.example.model.CornerPinOffsets
 import com.example.model.EditorLayer
@@ -2147,6 +2148,31 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun updateBackground(transform: (BackgroundConfig) -> BackgroundConfig) {
         commitChange { doc ->
             doc.copy(background = transform(doc.background))
+        }
+    }
+
+    fun applyBackgroundImageFromUri(uri: Uri) {
+        val doc = _document.value
+        viewModelScope.launch {
+            val meta = mediaManager.importImage(
+                sourceUri = uri,
+                projectId = doc.id,
+                keepLocalCopy = settings.value.keepLocalMediaCopy
+            )
+            val bmp = mediaManager.decodeRgba8888Bitmap(meta.uriString, maxDimension = null)
+            if (bmp != null) {
+                val nextMap = _imageBitmaps.value.toMutableMap()
+                nextMap[meta.uriString] = bmp
+                _imageBitmaps.value = nextMap
+            }
+            commitChange { current ->
+                current.copy(
+                    background = current.background.copy(
+                        mode = BackgroundMode.IMAGE,
+                        imageUriString = meta.uriString
+                    )
+                )
+            }
         }
     }
 

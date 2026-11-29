@@ -150,6 +150,8 @@ import com.example.model.GroupLayer
 import com.example.model.ImageAdjustments
 import com.example.model.ImageLayer
 import com.example.model.TextLayer
+import com.example.model.flipH
+import com.example.model.flipV
 import com.example.ui.ExportFeedbackState
 import com.example.ui.theme.StudioAmber
 import com.example.ui.theme.StudioAzure

@@ -600,6 +600,7 @@ data class TextLayer(
     val bgPillColorArgb: Long = 0xAA161B26,
     val wrapWidthNorm: Float? = null,
     val accent: LayerAccentStyle = LayerAccentStyle(),
+    val preset: TextStylePreset = TextStylePreset.NONE,
     override val offsetXNorm: Float = 0f,
     override val offsetYNorm: Float = 0f,
     override val scale: Float = 1f,
@@ -626,7 +627,8 @@ data class TextLayer(
             glowColorArgb = glowColorArgb,
             glowSpread = glowSpread,
             glowSize = glowSize,
-            accent = accent
+            accent = accent,
+            preset = preset
         )
 
     override fun withBaseTransform(
@@ -677,7 +679,8 @@ data class TextLayer(
         glowColorArgb = effectStyle.glowColorArgb,
         glowSpread = effectStyle.glowSpread,
         glowSize = effectStyle.glowSize,
-        accent = effectStyle.accent
+        accent = effectStyle.accent,
+        preset = effectStyle.preset
     )
 
     fun withTextWrapWidth(wrapWidthNorm: Float?): TextLayer = copy(wrapWidthNorm = wrapWidthNorm)
