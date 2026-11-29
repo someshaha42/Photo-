@@ -15,6 +15,7 @@ import com.example.model.CornerPinOffsets
 import com.example.model.ImageCropRect
 import com.example.model.ImageCropShape
 import com.example.model.Layer3DTransform
+import com.example.model.LayerAccentMode
 import com.example.model.LayerBlendMode
 import com.example.model.LayerEffectStyle
 import com.example.model.LayerFillStyle
@@ -155,8 +156,10 @@ object LayerEffectsHelper {
         val hasGlow = applyOuterStrokeAndShadow &&
             effectStyle.glowEnabled &&
             android.graphics.Color.alpha(effectStyle.glowColorArgb.toInt()) > 0
+        val accent = effectStyle.accent
+        val hasAccent = applyOuterStrokeAndShadow && accent.isEnabled()
 
-        if (!hasFill && !hasStroke && !hasGlow) {
+        if (!hasFill && !hasStroke && !hasGlow && !hasAccent) {
             return EffectBitmapResult(sourceBmp, padPx = 0f, recycledSource = false)
         }
 
@@ -172,7 +175,29 @@ object LayerEffectsHelper {
             (sizeBasePx * (1f - spreadRatio * 0.25f) + 4f * effectScale).coerceIn(1.5f, 110f)
         } else 0f
         val glowPad = if (hasGlow) spreadPx + glowBlurPx * 1.45f + 8f else 0f
-        val pad = ceil(max(strokePx * 1.35f, glowPad)).coerceIn(0f, 240f)
+        val accentOutlinePx = if (hasAccent && (accent.mode == LayerAccentMode.OUTLINE || accent.mode == LayerAccentMode.REVERSE_OUTLINE)) {
+            (accent.outlineWidth * effectScale).coerceIn(1f, 90f)
+        } else 0f
+        val accentBgPadPx = if (hasAccent && (accent.mode == LayerAccentMode.BACKGROUND || accent.mode == LayerAccentMode.REVERSE_BACKGROUND)) {
+            (accent.bgPadding * effectScale).coerceIn(2f, 120f)
+        } else 0f
+        val accentShadowDistPx = if (hasAccent && accent.mode == LayerAccentMode.SHADOW) {
+            (accent.shadowDistance * effectScale).coerceIn(0f, 120f)
+        } else 0f
+        val accentShadowBlurPx = if (hasAccent && accent.mode == LayerAccentMode.SHADOW) {
+            (accent.shadowBlur * effectScale).coerceIn(1f, 90f)
+        } else 0f
+        val accentPad = when {
+            !hasAccent -> 0f
+            accent.mode == LayerAccentMode.OUTLINE || accent.mode == LayerAccentMode.REVERSE_OUTLINE ->
+                accentOutlinePx * 1.45f + 4f
+            accent.mode == LayerAccentMode.BACKGROUND || accent.mode == LayerAccentMode.REVERSE_BACKGROUND ->
+                accentBgPadPx + 8f
+            accent.mode == LayerAccentMode.SHADOW ->
+                accentShadowDistPx + accentShadowBlurPx * 1.45f + 8f
+            else -> 0f
+        }
+        val pad = ceil(maxOf(strokePx * 1.35f, glowPad, accentPad)).coerceIn(0f, 260f)
         val padInt = pad.roundToInt()
 
         val outW = (w + padInt * 2).coerceIn(1, 2400)
@@ -222,7 +247,7 @@ object LayerEffectsHelper {
             sourceBmp
         }
 
-        val alphaMask = if (hasStroke || hasGlow) filledSrc.extractAlpha() else null
+        val alphaMask = if (hasStroke || hasGlow || hasAccent) filledSrc.extractAlpha() else null
 
         // 2. KineMaster-style 360-degree Outer Glow (Spread dilation + Size blur) behind contour
         if (hasGlow && alphaMask != null) {
@@ -261,8 +286,102 @@ object LayerEffectsHelper {
             }
         }
 
+        // 2b. Accent Effects (Outline, Reverse Outline, Background, Reverse Background, Shadow)
+        var hideForegroundForReverseAccent = false
+        if (hasAccent && alphaMask != null) {
+            val accentColorInt = accent.accentColorArgb.toInt()
+            when (accent.mode) {
+                LayerAccentMode.OUTLINE -> {
+                    val accentStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                        colorFilter = PorterDuffColorFilter(accentColorInt, PorterDuff.Mode.SRC_IN)
+                    }
+                    val steps = 16
+                    for (i in 0 until steps) {
+                        val angle = (2.0 * Math.PI * i) / steps
+                        val ox = (Math.cos(angle) * accentOutlinePx).toFloat()
+                        val oy = (Math.sin(angle) * accentOutlinePx).toFloat()
+                        canvas.drawBitmap(alphaMask, nomLeft + ox, nomTop + oy, accentStrokePaint)
+                    }
+                    if (accentOutlinePx > 4f) {
+                        val innerR = accentOutlinePx * 0.55f
+                        for (i in 0 until 8) {
+                            val angle = (2.0 * Math.PI * i) / 8.0
+                            val ox = (Math.cos(angle) * innerR).toFloat()
+                            val oy = (Math.sin(angle) * innerR).toFloat()
+                            canvas.drawBitmap(alphaMask, nomLeft + ox, nomTop + oy, accentStrokePaint)
+                        }
+                    }
+                }
+                LayerAccentMode.REVERSE_OUTLINE -> {
+                    hideForegroundForReverseAccent = true
+                    val layerRect = RectF(0f, 0f, outW.toFloat(), outH.toFloat())
+                    val sc = canvas.saveLayer(layerRect, null)
+                    val accentStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                        colorFilter = PorterDuffColorFilter(accentColorInt, PorterDuff.Mode.SRC_IN)
+                    }
+                    val steps = 16
+                    for (i in 0 until steps) {
+                        val angle = (2.0 * Math.PI * i) / steps
+                        val ox = (Math.cos(angle) * accentOutlinePx).toFloat()
+                        val oy = (Math.sin(angle) * accentOutlinePx).toFloat()
+                        canvas.drawBitmap(alphaMask, nomLeft + ox, nomTop + oy, accentStrokePaint)
+                    }
+                    val cutoutPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
+                    }
+                    canvas.drawBitmap(alphaMask, nomLeft, nomTop, cutoutPaint)
+                    canvas.restoreToCount(sc)
+                }
+                LayerAccentMode.BACKGROUND -> {
+                    val bgRect = RectF(
+                        nomLeft - accentBgPadPx,
+                        nomTop - accentBgPadPx,
+                        nomLeft + w + accentBgPadPx,
+                        nomTop + h + accentBgPadPx
+                    )
+                    val corner = (accent.bgCornerRadius * effectScale).coerceIn(0f, min(bgRect.width(), bgRect.height()) * 0.5f)
+                    val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentColorInt }
+                    canvas.drawRoundRect(bgRect, corner, corner, bgPaint)
+                }
+                LayerAccentMode.REVERSE_BACKGROUND -> {
+                    hideForegroundForReverseAccent = true
+                    val bgRect = RectF(
+                        nomLeft - accentBgPadPx,
+                        nomTop - accentBgPadPx,
+                        nomLeft + w + accentBgPadPx,
+                        nomTop + h + accentBgPadPx
+                    )
+                    val corner = (accent.bgCornerRadius * effectScale).coerceIn(0f, min(bgRect.width(), bgRect.height()) * 0.5f)
+                    val sc = canvas.saveLayer(
+                        RectF(bgRect.left - 4f, bgRect.top - 4f, bgRect.right + 4f, bgRect.bottom + 4f),
+                        null
+                    )
+                    val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentColorInt }
+                    canvas.drawRoundRect(bgRect, corner, corner, bgPaint)
+                    val cutoutPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
+                    }
+                    canvas.drawBitmap(alphaMask, nomLeft, nomTop, cutoutPaint)
+                    canvas.restoreToCount(sc)
+                }
+                LayerAccentMode.SHADOW -> {
+                    val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                        color = accentColorInt
+                        maskFilter = BlurMaskFilter(accentShadowBlurPx, BlurMaskFilter.Blur.NORMAL)
+                    }
+                    canvas.drawBitmap(
+                        alphaMask,
+                        nomLeft + accentShadowDistPx * 0.65f,
+                        nomTop + accentShadowDistPx * 0.85f,
+                        shadowPaint
+                    )
+                }
+                LayerAccentMode.NONE -> Unit
+            }
+        }
+
         // 3. Outer Stroke via radially stepped alpha-tinted stamps
-        if (hasStroke && alphaMask != null) {
+        if (hasStroke && !hideForegroundForReverseAccent && alphaMask != null) {
             val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
                 colorFilter = PorterDuffColorFilter(effectStyle.strokeColorArgb.toInt(), PorterDuff.Mode.SRC_IN)
             }
@@ -286,8 +405,10 @@ object LayerEffectsHelper {
 
         alphaMask?.recycle()
 
-        // 4. Foreground filled content
-        canvas.drawBitmap(filledSrc, nomLeft, nomTop, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        // 4. Foreground filled content (omitted for Reverse Outline / Reverse Background cutouts)
+        if (!hideForegroundForReverseAccent) {
+            canvas.drawBitmap(filledSrc, nomLeft, nomTop, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        }
 
         if (filledSrc !== sourceBmp) {
             filledSrc.recycle()

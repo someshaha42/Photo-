@@ -1601,6 +1601,7 @@ private fun RenderCanvasLayerNode(
                         layer.letterSpacing,
                         layer.align,
                         layer.wrapWidthNorm,
+                        layer.accent,
                         layer.fillStyle,
                         fillMediaBmp,
                         document.emojiSourceMode,
@@ -1615,8 +1616,20 @@ private fun RenderCanvasLayerNode(
                             (((layer.glowSpread * 0.25f) + (layer.glowSize * 0.75f) + 6f) * (effPx / 36f) * texScale * 1.4f)
                                 .roundToInt().coerceIn(0, 220)
                         } else 0
-                        val fullTw = (tw + glowBleed * 2).coerceAtMost(1560)
-                        val fullTh = (th + glowBleed * 2).coerceAtMost(1560)
+                        val accentBleed = if (layer.accent.isEnabled()) {
+                            val rawBleed = when (layer.accent.mode) {
+                                com.example.model.LayerAccentMode.OUTLINE,
+                                com.example.model.LayerAccentMode.REVERSE_OUTLINE -> layer.accent.outlineWidth * 1.5f + 6f
+                                com.example.model.LayerAccentMode.BACKGROUND,
+                                com.example.model.LayerAccentMode.REVERSE_BACKGROUND -> layer.accent.bgPadding * 1.5f + 8f
+                                com.example.model.LayerAccentMode.SHADOW -> layer.accent.shadowDistance + layer.accent.shadowBlur * 1.5f + 8f
+                                com.example.model.LayerAccentMode.NONE -> 0f
+                            }
+                            (rawBleed * (effPx / 36f) * texScale).roundToInt().coerceIn(0, 200)
+                        } else 0
+                        val totalBleed = maxOf(glowBleed, accentBleed)
+                        val fullTw = (tw + totalBleed * 2).coerceAtMost(1560)
+                        val fullTh = (th + totalBleed * 2).coerceAtMost(1560)
                         val rawTxtBmp = Bitmap.createBitmap(fullTw, fullTh, Bitmap.Config.ARGB_8888).also { bmp ->
                             val tc = AndroidCanvas(bmp)
                             tc.translate(fullTw / 2f, fullTh / 2f)
@@ -2511,8 +2524,20 @@ private fun renderGroupChildToAndroidCanvas(
                     (((layer.glowSpread * 0.25f) + (layer.glowSize * 0.75f) + 6f) * (effPx / 36f) * 1.4f)
                         .roundToInt().coerceIn(0, 180)
                 } else 0
-                val fullTw = (tw + glowBleed * 2).coerceAtMost(1280)
-                val fullTh = (th + glowBleed * 2).coerceAtMost(1280)
+                val accentBleed = if (layer.accent.isEnabled()) {
+                    val rawBleed = when (layer.accent.mode) {
+                        com.example.model.LayerAccentMode.OUTLINE,
+                        com.example.model.LayerAccentMode.REVERSE_OUTLINE -> layer.accent.outlineWidth * 1.5f + 6f
+                        com.example.model.LayerAccentMode.BACKGROUND,
+                        com.example.model.LayerAccentMode.REVERSE_BACKGROUND -> layer.accent.bgPadding * 1.5f + 8f
+                        com.example.model.LayerAccentMode.SHADOW -> layer.accent.shadowDistance + layer.accent.shadowBlur * 1.5f + 8f
+                        com.example.model.LayerAccentMode.NONE -> 0f
+                    }
+                    (rawBleed * (effPx / 36f)).roundToInt().coerceIn(0, 180)
+                } else 0
+                val totalBleed = maxOf(glowBleed, accentBleed)
+                val fullTw = (tw + totalBleed * 2).coerceAtMost(1280)
+                val fullTh = (th + totalBleed * 2).coerceAtMost(1280)
                 val tb = Bitmap.createBitmap(fullTw, fullTh, Bitmap.Config.ARGB_8888)
                 val tc = AndroidCanvas(tb)
                 tc.translate(fullTw / 2f, fullTh / 2f)

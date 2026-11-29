@@ -5,6 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.text.Layout
 import android.text.SpannableStringBuilder
@@ -14,6 +17,7 @@ import android.text.TextPaint
 import android.text.style.MetricAffectingSpan
 import android.util.LruCache
 import com.example.model.EmojiSourceMode
+import com.example.model.LayerAccentMode
 import com.example.model.TextAlignOption
 import com.example.model.TextLayer
 import kotlinx.coroutines.Dispatchers
@@ -240,9 +244,23 @@ class FontRenderEngine(private val context: Context) {
             .setIncludePad(false)
             .build()
         val lineMaxW = (0 until layout.lineCount).maxOfOrNull { layout.getLineWidth(it) } ?: 20f
-        val strokeAllow = if (layer.strokeWidth > 0f) (layer.strokeWidth * (effectiveFontSizePx / 36f)).coerceAtMost(24f) else 0f
-        val padH = if (layer.bgPillEnabled) effectiveFontSizePx * 0.55f else effectiveFontSizePx * 0.12f + strokeAllow
-        val padV = if (layer.bgPillEnabled) effectiveFontSizePx * 0.35f else effectiveFontSizePx * 0.08f + strokeAllow
+        val scaleRatio = (effectiveFontSizePx / 36f).coerceAtLeast(0.25f)
+        val strokeAllow = if (layer.strokeWidth > 0f) (layer.strokeWidth * scaleRatio).coerceAtMost(24f) else 0f
+        val accent = layer.accent
+        val accentH = when (accent.mode) {
+            LayerAccentMode.OUTLINE, LayerAccentMode.REVERSE_OUTLINE -> accent.outlineWidth * scaleRatio
+            LayerAccentMode.BACKGROUND, LayerAccentMode.REVERSE_BACKGROUND -> accent.bgPadding * scaleRatio * 2f
+            LayerAccentMode.SHADOW -> accent.shadowDistance * scaleRatio + accent.shadowBlur * scaleRatio
+            LayerAccentMode.NONE -> 0f
+        }
+        val accentV = when (accent.mode) {
+            LayerAccentMode.OUTLINE, LayerAccentMode.REVERSE_OUTLINE -> accent.outlineWidth * scaleRatio
+            LayerAccentMode.BACKGROUND, LayerAccentMode.REVERSE_BACKGROUND -> accent.bgPadding * scaleRatio * 2f
+            LayerAccentMode.SHADOW -> accent.shadowDistance * scaleRatio + accent.shadowBlur * scaleRatio
+            LayerAccentMode.NONE -> 0f
+        }
+        val padH = (if (layer.bgPillEnabled) effectiveFontSizePx * 0.55f else effectiveFontSizePx * 0.12f) + strokeAllow + accentH
+        val padV = (if (layer.bgPillEnabled) effectiveFontSizePx * 0.35f else effectiveFontSizePx * 0.08f) + strokeAllow + accentV
         val measuredW = if (clampedExactW != null) {
             maxOf(clampedExactW, lineMaxW + padH * 0.5f).coerceIn(24f, maxWidthPx.coerceAtLeast(24f))
         } else {
@@ -381,7 +399,139 @@ class FontRenderEngine(private val context: Context) {
             strokeLayout.draw(canvas)
         }
 
-        staticLayout.draw(canvas)
+        val accent = layer.accent
+        val scaleRatio = (effectiveFontSizePx / 36f).coerceAtLeast(0.25f)
+        val accentColorInt = accent.accentColorArgb.toInt()
+        val accentAlpha = ((android.graphics.Color.alpha(accentColorInt) / 255f) * layer.opacity * 255f)
+            .roundToInt().coerceIn(0, 255)
+        var drawNormalForeground = true
+
+        if (accent.isEnabled()) {
+            when (accent.mode) {
+                LayerAccentMode.OUTLINE -> if (!isPureColorEmojiFont) {
+                    val outPaint = TextPaint(textPaint).apply {
+                        style = Paint.Style.STROKE
+                        color = accentColorInt
+                        alpha = accentAlpha
+                        strokeWidth = (accent.outlineWidth.coerceIn(0.5f, 40f) * scaleRatio * 2f)
+                        strokeJoin = Paint.Join.ROUND
+                        strokeCap = Paint.Cap.ROUND
+                        clearShadowLayer()
+                    }
+                    val outText = buildStyledSpannable(
+                        text = layer.text,
+                        layerFontId = layer.fontId,
+                        layerAlpha = layerAlpha,
+                        emojiSourceMode = emojiSourceMode,
+                        appEmojiFontId = appEmojiFontId,
+                        forStrokePass = true
+                    )
+                    StaticLayout.Builder
+                        .obtain(outText, 0, outText.length, outPaint, layoutWidth)
+                        .setAlignment(alignment)
+                        .setIncludePad(true)
+                        .build()
+                        .draw(canvas)
+                }
+                LayerAccentMode.REVERSE_OUTLINE -> if (!isPureColorEmojiFont) {
+                    drawNormalForeground = false
+                    val revPaint = TextPaint(textPaint).apply {
+                        style = Paint.Style.STROKE
+                        color = accentColorInt
+                        alpha = accentAlpha
+                        strokeWidth = (accent.outlineWidth.coerceIn(0.5f, 40f) * scaleRatio).coerceAtLeast(1f)
+                        strokeJoin = Paint.Join.ROUND
+                        strokeCap = Paint.Cap.ROUND
+                        clearShadowLayer()
+                    }
+                    val revText = buildStyledSpannable(
+                        text = layer.text,
+                        layerFontId = layer.fontId,
+                        layerAlpha = layerAlpha,
+                        emojiSourceMode = emojiSourceMode,
+                        appEmojiFontId = appEmojiFontId,
+                        forStrokePass = true
+                    )
+                    StaticLayout.Builder
+                        .obtain(revText, 0, revText.length, revPaint, layoutWidth)
+                        .setAlignment(alignment)
+                        .setIncludePad(true)
+                        .build()
+                        .draw(canvas)
+                }
+                LayerAccentMode.BACKGROUND -> {
+                    val padPx = (accent.bgPadding * scaleRatio).coerceIn(2f, 120f)
+                    val cornerPx = (accent.bgCornerRadius * scaleRatio).coerceAtLeast(0f)
+                    val bgLeft = when (layer.align) {
+                        TextAlignOption.LEFT -> -padPx
+                        TextAlignOption.CENTER -> (layoutWidth - textW) / 2f - padPx
+                        TextAlignOption.RIGHT -> (layoutWidth - textW) - padPx
+                    }
+                    val bgRect = RectF(bgLeft, -padPx * 0.55f, bgLeft + textW + padPx * 2f, textH + padPx * 0.55f)
+                    val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = accentColorInt
+                        alpha = accentAlpha
+                    }
+                    canvas.drawRoundRect(bgRect, cornerPx, cornerPx, bgPaint)
+                }
+                LayerAccentMode.REVERSE_BACKGROUND -> {
+                    drawNormalForeground = false
+                    val padPx = (accent.bgPadding * scaleRatio).coerceIn(2f, 120f)
+                    val cornerPx = (accent.bgCornerRadius * scaleRatio).coerceAtLeast(0f)
+                    val bgLeft = when (layer.align) {
+                        TextAlignOption.LEFT -> -padPx
+                        TextAlignOption.CENTER -> (layoutWidth - textW) / 2f - padPx
+                        TextAlignOption.RIGHT -> (layoutWidth - textW) - padPx
+                    }
+                    val bgRect = RectF(bgLeft, -padPx * 0.55f, bgLeft + textW + padPx * 2f, textH + padPx * 0.55f)
+                    val layerBounds = RectF(bgRect.left - 8f, bgRect.top - 8f, bgRect.right + 8f, bgRect.bottom + 8f)
+                    val sc = canvas.saveLayer(layerBounds, null)
+                    val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = accentColorInt
+                        alpha = accentAlpha
+                    }
+                    canvas.drawRoundRect(bgRect, cornerPx, cornerPx, bgPaint)
+                    val cutPaint = TextPaint(textPaint).apply {
+                        color = android.graphics.Color.BLACK
+                        alpha = 255
+                        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
+                        clearShadowLayer()
+                    }
+                    StaticLayout.Builder
+                        .obtain(styledText, 0, styledText.length, cutPaint, layoutWidth)
+                        .setAlignment(alignment)
+                        .setIncludePad(true)
+                        .build()
+                        .draw(canvas)
+                    canvas.restoreToCount(sc)
+                }
+                LayerAccentMode.SHADOW -> {
+                    val blurPx = (accent.shadowBlur * scaleRatio).coerceIn(1f, 90f)
+                    val distPx = (accent.shadowDistance * scaleRatio).coerceIn(0f, 90f)
+                    val shPaint = TextPaint(textPaint).apply {
+                        if (!isPureColorEmojiFont) {
+                            color = accentColorInt
+                        }
+                        alpha = accentAlpha
+                        maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
+                    }
+                    val shLayout = StaticLayout.Builder
+                        .obtain(styledText, 0, styledText.length, shPaint, layoutWidth)
+                        .setAlignment(alignment)
+                        .setIncludePad(true)
+                        .build()
+                    canvas.save()
+                    canvas.translate(distPx * 0.55f, distPx * 0.75f)
+                    shLayout.draw(canvas)
+                    canvas.restore()
+                }
+                LayerAccentMode.NONE -> Unit
+            }
+        }
+
+        if (drawNormalForeground) {
+            staticLayout.draw(canvas)
+        }
         canvas.restore()
 
         val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0

@@ -63,7 +63,6 @@ import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Preview
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
@@ -133,18 +132,17 @@ import com.example.ui.EyedropperTarget
 import com.example.ui.StudioViewModel
 import com.example.ui.ToolDrawerTab
 import com.example.ui.components.AdjustToolPanel
-import com.example.ui.components.BackgroundSettingsPanel
 import com.example.ui.components.CanvasSettingsPanel
 import com.example.ui.components.ColorPalettePickerDialog
 import com.example.ui.components.ColorToolPanel
 import com.example.ui.components.CornerPinToolPanel
 import com.example.ui.components.CropToolPanel
 import com.example.ui.components.DockedThreeDControllerPanel
+import com.example.ui.components.DrawerDragCloseHandle
 import com.example.ui.components.EditorCanvasViewport
 import com.example.ui.components.EmojiSettingsPanel
 import com.example.ui.components.FilterToolPanel
 import com.example.ui.components.FloatingEyedropperOverlay
-import com.example.ui.components.FloatingPreviewWindow
 import com.example.ui.components.FontBrowserToolPanel
 import com.example.ui.components.HorizontalLayerStrip
 import com.example.ui.components.LayersSideDrawer
@@ -167,7 +165,6 @@ import kotlin.math.roundToInt
 private enum class ThreeDotSheetSection(val title: String) {
     NONE(""),
     CANVAS("Canvas"),
-    BACKGROUND("Background"),
     EMOJI("Emoji"),
     SETTINGS("Settings")
 }
@@ -422,15 +419,7 @@ fun EditorScreen(
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("2. Background") },
-                                    leadingIcon = { Icon(Icons.Rounded.Palette, contentDescription = null) },
-                                    onClick = {
-                                        showThreeDotMenu = false
-                                        activeThreeDotSection = ThreeDotSheetSection.BACKGROUND
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("3. Emoji") },
+                                    text = { Text("2. Emoji") },
                                     leadingIcon = { Icon(Icons.Rounded.EmojiEmotions, contentDescription = null) },
                                     onClick = {
                                         showThreeDotMenu = false
@@ -438,7 +427,7 @@ fun EditorScreen(
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("4. My Projects") },
+                                    text = { Text("3. My Projects") },
                                     leadingIcon = { Icon(Icons.Rounded.FolderCopy, contentDescription = null) },
                                     modifier = Modifier.testTag("menu_my_projects"),
                                     onClick = {
@@ -447,20 +436,7 @@ fun EditorScreen(
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            if (settings.previewWindowEnabled) "5. Preview (ON)" else "5. Preview (OFF)"
-                                        )
-                                    },
-                                    leadingIcon = { Icon(Icons.Rounded.Preview, contentDescription = null) },
-                                    modifier = Modifier.testTag("menu_preview_toggle"),
-                                    onClick = {
-                                        showThreeDotMenu = false
-                                        viewModel.setPreviewWindowEnabled(!settings.previewWindowEnabled)
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("6. Settings") },
+                                    text = { Text("4. Settings") },
                                     leadingIcon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
                                     modifier = Modifier.testTag("menu_settings"),
                                     onClick = {
@@ -833,11 +809,14 @@ fun EditorScreen(
                                     onCenterLayer = { viewModel.centerSelectedLayer() },
                                     onResetAll = { viewModel.resetAllSelectedLayer3D() },
                                     onEndTransaction = { viewModel.endTransformTransaction() },
+                                    onCloseDrawer = { viewModel.closeToolDrawer() },
                                     panelHeight = dockedPanelHeight
                                 )
                             }
                         } else {
                             val dockedShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+                            val closeThresholdPx = with(density) { 26.dp.toPx() }
+                            var drawerDragOffsetY by remember(activeToolDrawer) { mutableFloatStateOf(0f) }
                             Surface(
                                 shape = dockedShape,
                                 color = MaterialTheme.colorScheme.surface,
@@ -845,6 +824,7 @@ fun EditorScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(dockedPanelHeight)
+                                    .offset { IntOffset(0, drawerDragOffsetY.roundToInt().coerceAtLeast(0)) }
                                     .border(
                                         width = 1.dp,
                                         color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
@@ -853,12 +833,25 @@ fun EditorScreen(
                                     .pointerInput(Unit) { detectTapGestures { } }
                                     .testTag("tool_drawer_container")
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .verticalScroll(rememberScrollState())
-                                        .padding(top = 4.dp, bottom = if (isClearTypingMode) 2.dp else 8.dp)
-                                ) {
+                                Column(modifier = Modifier.fillMaxSize()) {
+                                    DrawerDragCloseHandle(
+                                        onDragDeltaY = { dy ->
+                                            drawerDragOffsetY = (drawerDragOffsetY + dy).coerceAtLeast(0f)
+                                        },
+                                        onDragFinish = {
+                                            if (drawerDragOffsetY >= closeThresholdPx) {
+                                                viewModel.closeToolDrawer()
+                                            }
+                                            drawerDragOffsetY = 0f
+                                        }
+                                    )
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth()
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(top = 2.dp, bottom = if (isClearTypingMode) 2.dp else 8.dp)
+                                    ) {
                                     when (activeToolDrawer) {
                                         ToolDrawerTab.CROP -> {
                                             CropToolPanel(
@@ -968,6 +961,7 @@ fun EditorScreen(
                                             )
                                         }
                                         ToolDrawerTab.THREE_D, ToolDrawerTab.NONE -> Unit
+                                    }
                                     }
                                 }
                             }
@@ -1252,21 +1246,6 @@ fun EditorScreen(
                 )
             }
 
-            // Optional Floating Live Preview Window (3-Dot Menu -> Preview toggle)
-            if (settings.previewWindowEnabled && activeToolDrawer != ToolDrawerTab.NONE && !isCreatorViewActive) {
-                FloatingPreviewWindow(
-                    document = document,
-                    imageBitmaps = imageBitmaps,
-                    fontRenderEngine = viewModel.fontRenderEngine,
-                    canvasZoom = canvasZoom,
-                    canvasPan = canvasPan,
-                    draftText = draftText,
-                    draftTextStyle = draftTextStyle,
-                    isDraftTextPreview = (activeToolDrawer == ToolDrawerTab.TEXT || activeToolDrawer == ToolDrawerTab.FONT) && document.selectedLayerId == null,
-                    onClose = { viewModel.setPreviewWindowEnabled(false) }
-                )
-            }
-
             // Creator View: compact active-tab chip at top-start
             if (isCreatorViewActive && activeToolDrawer != ToolDrawerTab.NONE) {
                 Surface(
@@ -1417,7 +1396,7 @@ fun EditorScreen(
         }
     }
 
-    // 3-Dot Settings Bottom Sheet (Canvas | Background | Emoji)
+    // 3-Dot Settings Bottom Sheet (Canvas | Emoji | Settings)
     if (activeThreeDotSection != ThreeDotSheetSection.NONE) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
@@ -1458,12 +1437,6 @@ fun EditorScreen(
                             onApplyCustom = { r, p, preferPx ->
                                 viewModel.applyCustomCanvas(r, p, preferPx)
                             }
-                        )
-                    }
-                    ThreeDotSheetSection.BACKGROUND -> {
-                        BackgroundSettingsPanel(
-                            background = document.background,
-                            onUpdateBackground = { viewModel.updateBackground(it) }
                         )
                     }
                     ThreeDotSheetSection.EMOJI -> {

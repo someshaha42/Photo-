@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -220,6 +222,40 @@ enum class ThreeDSubMode {
 }
 
 @Composable
+fun DrawerDragCloseHandle(
+    onDragDeltaY: (Float) -> Unit,
+    onDragFinish: () -> Unit,
+    pillColor: Color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(22.dp)
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onVerticalDrag = { change, dragAmount ->
+                        change.consume()
+                        onDragDeltaY(dragAmount)
+                    },
+                    onDragEnd = { onDragFinish() },
+                    onDragCancel = { onDragFinish() }
+                )
+            }
+            .testTag("tool_drawer_drag_close_handle"),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .width(38.dp)
+                .height(4.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(pillColor)
+        )
+    }
+}
+
+@Composable
 fun DockedThreeDControllerPanel(
     selectedLayer: EditorLayer?,
     canUndo: Boolean,
@@ -234,11 +270,15 @@ fun DockedThreeDControllerPanel(
     onCenterLayer: () -> Unit,
     onResetAll: () -> Unit,
     onEndTransaction: () -> Unit,
+    onCloseDrawer: () -> Unit = {},
     panelHeight: Dp = 176.dp,
     modifier: Modifier = Modifier
 ) {
     if (selectedLayer == null) return
 
+    val density = LocalDensity.current
+    val closeThresholdPx = with(density) { 26.dp.toPx() }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
     val dockedShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
     Surface(
         shape = dockedShape,
@@ -247,25 +287,42 @@ fun DockedThreeDControllerPanel(
         modifier = modifier
             .fillMaxWidth()
             .height(panelHeight)
+            .offset { IntOffset(0, dragOffsetY.roundToInt().coerceAtLeast(0)) }
             .border(1.dp, Color.White.copy(alpha = 0.08f), dockedShape)
             .pointerInput(Unit) { detectTapGestures { } }
             .testTag("three_d_floating_panel")
     ) {
-        ThreeDControllerBody(
-            selectedLayer = selectedLayer,
-            canUndo = canUndo,
-            canRedo = canRedo,
-            onUndo = onUndo,
-            onRedo = onRedo,
-            onMoveXY = onMoveXY,
-            onUpdate3D = onUpdate3D,
-            onSetRotationZ = onSetRotationZ,
-            onScale3D = onScale3D,
-            onResetMode = onResetMode,
-            onCenterLayer = onCenterLayer,
-            onResetAll = onResetAll,
-            onEndTransaction = onEndTransaction
-        )
+        Column(modifier = Modifier.fillMaxSize()) {
+            DrawerDragCloseHandle(
+                pillColor = Color.White.copy(alpha = 0.55f),
+                onDragDeltaY = { dy ->
+                    dragOffsetY = (dragOffsetY + dy).coerceAtLeast(0f)
+                },
+                onDragFinish = {
+                    if (dragOffsetY >= closeThresholdPx) {
+                        onCloseDrawer()
+                    }
+                    dragOffsetY = 0f
+                }
+            )
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                ThreeDControllerBody(
+                    selectedLayer = selectedLayer,
+                    canUndo = canUndo,
+                    canRedo = canRedo,
+                    onUndo = onUndo,
+                    onRedo = onRedo,
+                    onMoveXY = onMoveXY,
+                    onUpdate3D = onUpdate3D,
+                    onSetRotationZ = onSetRotationZ,
+                    onScale3D = onScale3D,
+                    onResetMode = onResetMode,
+                    onCenterLayer = onCenterLayer,
+                    onResetAll = onResetAll,
+                    onEndTransaction = onEndTransaction
+                )
+            }
+        }
     }
 }
 

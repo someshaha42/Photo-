@@ -83,7 +83,8 @@ enum class EyedropperTarget {
     SELECTED_LAYER,
     FILTER_STROKE,
     FILTER_GLOW,
-    FILTER_FILL
+    FILTER_FILL,
+    FILTER_ACCENT
 }
 
 /**
@@ -503,6 +504,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             }
             EyedropperTarget.FILTER_FILL -> {
                 setSelectedLayerFillColor(opaqueLong)
+            }
+            EyedropperTarget.FILTER_ACCENT -> {
+                updateSelectedLayerEffectStyle({ eff ->
+                    eff.copy(accent = eff.accent.copy(accentColorArgb = opaqueLong))
+                })
             }
             EyedropperTarget.NONE -> Unit
         }

@@ -523,8 +523,20 @@ class MediaStorageManager(private val context: Context) {
                         (((layer.glowSpread * 0.25f) + (layer.glowSize * 0.75f) + 6f) * (effPx / 36f) * texScale * 1.4f)
                             .roundToInt().coerceIn(0, 260)
                     } else 0
-                    val fullTexW = (texW + glowBleed * 2).coerceAtMost(2000)
-                    val fullTexH = (texH + glowBleed * 2).coerceAtMost(2000)
+                    val accentBleed = if (layer.accent.isEnabled()) {
+                        val rawBleed = when (layer.accent.mode) {
+                            com.example.model.LayerAccentMode.OUTLINE,
+                            com.example.model.LayerAccentMode.REVERSE_OUTLINE -> layer.accent.outlineWidth * 1.5f + 6f
+                            com.example.model.LayerAccentMode.BACKGROUND,
+                            com.example.model.LayerAccentMode.REVERSE_BACKGROUND -> layer.accent.bgPadding * 1.5f + 8f
+                            com.example.model.LayerAccentMode.SHADOW -> layer.accent.shadowDistance + layer.accent.shadowBlur * 1.5f + 8f
+                            com.example.model.LayerAccentMode.NONE -> 0f
+                        }
+                        (rawBleed * (effPx / 36f) * texScale).roundToInt().coerceIn(0, 240)
+                    } else 0
+                    val totalBleed = maxOf(glowBleed, accentBleed)
+                    val fullTexW = (texW + totalBleed * 2).coerceAtMost(2000)
+                    val fullTexH = (texH + totalBleed * 2).coerceAtMost(2000)
                     val textBmp = Bitmap.createBitmap(fullTexW, fullTexH, Bitmap.Config.ARGB_8888)
                     val tc = Canvas(textBmp)
                     tc.translate(fullTexW / 2f, fullTexH / 2f)

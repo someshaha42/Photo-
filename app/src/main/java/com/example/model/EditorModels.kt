@@ -292,15 +292,39 @@ enum class LayerBlendMode(val label: String) {
 }
 
 @Serializable
+enum class LayerAccentMode(val label: String) {
+    NONE("None"),
+    OUTLINE("Outline"),
+    REVERSE_OUTLINE("Reverse Outline"),
+    BACKGROUND("Background"),
+    REVERSE_BACKGROUND("Reverse Background"),
+    SHADOW("Shadow")
+}
+
+@Serializable
+data class LayerAccentStyle(
+    val mode: LayerAccentMode = LayerAccentMode.NONE,
+    val outlineWidth: Float = 4f,
+    val accentColorArgb: Long = 0xFF000000L,
+    val bgCornerRadius: Float = 16f,
+    val bgPadding: Float = 14f,
+    val shadowBlur: Float = 12f,
+    val shadowDistance: Float = 10f
+) {
+    fun isEnabled(): Boolean = mode != LayerAccentMode.NONE
+}
+
+@Serializable
 data class LayerEffectStyle(
     val strokeColorArgb: Long = 0xFFFFFFFFL,
     val strokeWidth: Float = 0f,
     val glowEnabled: Boolean = false,
     val glowColorArgb: Long = 0xFFFDFF57L,
     val glowSpread: Float = 26f,
-    val glowSize: Float = 20f
+    val glowSize: Float = 20f,
+    val accent: LayerAccentStyle = LayerAccentStyle()
 ) {
-    fun hasEffects(): Boolean = strokeWidth > 0.01f || glowEnabled
+    fun hasEffects(): Boolean = strokeWidth > 0.01f || glowEnabled || accent.isEnabled()
 }
 
 @Serializable
@@ -473,6 +497,7 @@ data class TextLayer(
     val bgPillEnabled: Boolean = false,
     val bgPillColorArgb: Long = 0xAA161B26,
     val wrapWidthNorm: Float? = null,
+    val accent: LayerAccentStyle = LayerAccentStyle(),
     override val offsetXNorm: Float = 0f,
     override val offsetYNorm: Float = 0f,
     override val scale: Float = 1f,
@@ -497,7 +522,8 @@ data class TextLayer(
             glowEnabled = glowEnabled,
             glowColorArgb = glowColorArgb,
             glowSpread = glowSpread,
-            glowSize = glowSize
+            glowSize = glowSize,
+            accent = accent
         )
 
     override fun withBaseTransform(
@@ -545,7 +571,8 @@ data class TextLayer(
         glowEnabled = effectStyle.glowEnabled,
         glowColorArgb = effectStyle.glowColorArgb,
         glowSpread = effectStyle.glowSpread,
-        glowSize = effectStyle.glowSize
+        glowSize = effectStyle.glowSize,
+        accent = effectStyle.accent
     )
 
     fun withTextWrapWidth(wrapWidthNorm: Float?): TextLayer = copy(wrapWidthNorm = wrapWidthNorm)

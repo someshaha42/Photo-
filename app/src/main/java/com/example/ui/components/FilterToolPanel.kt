@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,16 +20,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Colorize
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -43,12 +48,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.model.EditorLayer
+import com.example.model.LayerAccentMode
+import com.example.model.LayerAccentStyle
 import com.example.model.LayerBlendMode
 import com.example.model.LayerEffectStyle
 import com.example.model.TextLayer
@@ -56,18 +69,21 @@ import com.example.ui.EyedropperTarget
 import com.example.ui.theme.StudioAmber
 import com.example.ui.theme.StudioAzure
 import com.example.ui.theme.StudioEmerald
+import java.util.Locale
 import kotlin.math.roundToInt
 
 private enum class FilterSubTab(val label: String) {
     BLEND("Blend"),
     GLOW("Glow"),
-    FILL("Fill")
+    FILL("Fill"),
+    ACCENT("Accent")
 }
 
 private enum class FilterPaletteTarget {
     STROKE,
     GLOW,
-    FILL
+    FILL,
+    ACCENT
 }
 
 @Composable
@@ -86,6 +102,7 @@ fun FilterToolPanel(
 ) {
     var activeTab by remember { mutableStateOf(FilterSubTab.BLEND) }
     var activePaletteTarget by remember { mutableStateOf<FilterPaletteTarget?>(null) }
+    var isEditingAccent by remember(selectedLayer?.id) { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -103,9 +120,11 @@ fun FilterToolPanel(
             return
         }
 
-        // Sub-tabs: Blend | Shadow | Fill
+        // Sub-tabs: Blend | Glow | Fill | Accent
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -116,6 +135,9 @@ fun FilterToolPanel(
                         activeTab = tab
                         if (tab != FilterSubTab.FILL && isEditingFillMedia) {
                             onSetEditingFillMedia(false)
+                        }
+                        if (tab != FilterSubTab.ACCENT) {
+                            isEditingAccent = false
                         }
                     },
                     label = { Text(tab.label, fontWeight = FontWeight.SemiBold) },
@@ -509,6 +531,284 @@ fun FilterToolPanel(
                     )
                 }
             }
+
+            FilterSubTab.ACCENT -> {
+                val eff = selectedLayer.effectStyle
+                val currentAccent = (selectedLayer as? TextLayer)?.accent ?: eff.accent
+
+                if (!isEditingAccent || currentAccent.mode == LayerAccentMode.NONE) {
+                    val rows = remember {
+                        LayerAccentMode.entries.chunked(2)
+                    }
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rows.forEach { rowModes ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowModes.forEach { mode ->
+                                    val isSelected = currentAccent.mode == mode
+                                    AccentPresetCard(
+                                        mode = mode,
+                                        selected = isSelected,
+                                        onClick = {
+                                            if (mode == LayerAccentMode.NONE) {
+                                                isEditingAccent = false
+                                                onUpdateEffectStyleTransient { prev ->
+                                                    prev.copy(accent = prev.accent.copy(mode = LayerAccentMode.NONE))
+                                                }
+                                                onEndTransaction()
+                                            } else if (isSelected) {
+                                                isEditingAccent = true
+                                            } else {
+                                                onUpdateEffectStyleTransient { prev ->
+                                                    prev.copy(accent = defaultAccentForMode(mode))
+                                                }
+                                                onEndTransaction()
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    // Accent Detail Adjustment View (< | Accent | ✓, Sliders, Color, Reset)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("accent_adjustment_view"),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(
+                                onClick = { isEditingAccent = false },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("accent_back_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                    contentDescription = "Back to Accent Presets"
+                                )
+                            }
+                            Text(
+                                text = "Accent",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            IconButton(
+                                onClick = {
+                                    onEndTransaction()
+                                    isEditingAccent = false
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("accent_done_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "Done Accent"
+                                )
+                            }
+                        }
+
+                        when (currentAccent.mode) {
+                            LayerAccentMode.OUTLINE, LayerAccentMode.REVERSE_OUTLINE -> {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Outline width",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = String.format(Locale.US, "%.1f", currentAccent.outlineWidth),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Slider(
+                                    value = currentAccent.outlineWidth.coerceIn(1f, 24f),
+                                    onValueChange = { w ->
+                                        onUpdateEffectStyleTransient { prev ->
+                                            prev.copy(accent = prev.accent.copy(outlineWidth = w))
+                                        }
+                                    },
+                                    onValueChangeFinished = onEndTransaction,
+                                    valueRange = 1f..24f,
+                                    modifier = Modifier.testTag("accent_outline_width_slider")
+                                )
+                            }
+                            LayerAccentMode.BACKGROUND, LayerAccentMode.REVERSE_BACKGROUND -> {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Padding",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = String.format(Locale.US, "%.1f", currentAccent.bgPadding),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Slider(
+                                    value = currentAccent.bgPadding.coerceIn(4f, 42f),
+                                    onValueChange = { p ->
+                                        onUpdateEffectStyleTransient { prev ->
+                                            prev.copy(accent = prev.accent.copy(bgPadding = p))
+                                        }
+                                    },
+                                    onValueChangeFinished = onEndTransaction,
+                                    valueRange = 4f..42f,
+                                    modifier = Modifier.testTag("accent_bg_padding_slider")
+                                )
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Corner radius",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = String.format(Locale.US, "%.1f", currentAccent.bgCornerRadius),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Slider(
+                                    value = currentAccent.bgCornerRadius.coerceIn(0f, 48f),
+                                    onValueChange = { r ->
+                                        onUpdateEffectStyleTransient { prev ->
+                                            prev.copy(accent = prev.accent.copy(bgCornerRadius = r))
+                                        }
+                                    },
+                                    onValueChangeFinished = onEndTransaction,
+                                    valueRange = 0f..48f,
+                                    modifier = Modifier.testTag("accent_bg_radius_slider")
+                                )
+                            }
+                            LayerAccentMode.SHADOW -> {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Distance",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = String.format(Locale.US, "%.1f", currentAccent.shadowDistance),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Slider(
+                                    value = currentAccent.shadowDistance.coerceIn(0f, 40f),
+                                    onValueChange = { d ->
+                                        onUpdateEffectStyleTransient { prev ->
+                                            prev.copy(accent = prev.accent.copy(shadowDistance = d))
+                                        }
+                                    },
+                                    onValueChangeFinished = onEndTransaction,
+                                    valueRange = 0f..40f,
+                                    modifier = Modifier.testTag("accent_shadow_distance_slider")
+                                )
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Blur",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = String.format(Locale.US, "%.1f", currentAccent.shadowBlur),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Slider(
+                                    value = currentAccent.shadowBlur.coerceIn(1f, 40f),
+                                    onValueChange = { b ->
+                                        onUpdateEffectStyleTransient { prev ->
+                                            prev.copy(accent = prev.accent.copy(shadowBlur = b))
+                                        }
+                                    },
+                                    onValueChangeFinished = onEndTransaction,
+                                    valueRange = 1f..40f,
+                                    modifier = Modifier.testTag("accent_shadow_blur_slider")
+                                )
+                            }
+                            LayerAccentMode.NONE -> Unit
+                        }
+
+                        Text(
+                            text = "Color",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        FilterColorSwatchesRow(
+                            selectedArgb = currentAccent.accentColorArgb,
+                            tagPrefix = "accent_color",
+                            extraPresetColors = listOf(0xFF000000L, 0xFFFFFFFFL),
+                            onOpenPalette = { activePaletteTarget = FilterPaletteTarget.ACCENT },
+                            onLaunchEyedropper = { onLaunchEyedropper(EyedropperTarget.FILTER_ACCENT) },
+                            onSelectColor = { c ->
+                                onUpdateEffectStyleTransient { prev ->
+                                    prev.copy(accent = prev.accent.copy(accentColorArgb = c))
+                                }
+                                onEndTransaction()
+                            }
+                        )
+
+                        Button(
+                            onClick = {
+                                onUpdateEffectStyleTransient { prev ->
+                                    prev.copy(accent = defaultAccentForMode(currentAccent.mode))
+                                }
+                                onEndTransaction()
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .testTag("accent_reset_button")
+                        ) {
+                            Text("Reset", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -520,6 +820,7 @@ fun FilterToolPanel(
             FilterPaletteTarget.STROKE -> textLayer?.strokeColorArgb ?: eff.strokeColorArgb
             FilterPaletteTarget.GLOW -> textLayer?.glowColorArgb ?: eff.glowColorArgb
             FilterPaletteTarget.FILL -> selectedLayer.fillStyle.fillColorArgb ?: 0xFFFF4D4FL
+            FilterPaletteTarget.ACCENT -> textLayer?.accent?.accentColorArgb ?: eff.accent.accentColorArgb
         }
         ColorPalettePickerDialog(
             initialArgb = seedColor,
@@ -546,11 +847,184 @@ fun FilterToolPanel(
                     FilterPaletteTarget.FILL -> {
                         onSetFillColor(chosenArgb)
                     }
+                    FilterPaletteTarget.ACCENT -> {
+                        onUpdateEffectStyleTransient { prev ->
+                            prev.copy(accent = prev.accent.copy(accentColorArgb = chosenArgb))
+                        }
+                        onEndTransaction()
+                    }
                 }
                 activePaletteTarget = null
             },
             onDismiss = { activePaletteTarget = null }
         )
+    }
+}
+
+private fun defaultAccentForMode(mode: LayerAccentMode): LayerAccentStyle {
+    return when (mode) {
+        LayerAccentMode.NONE -> LayerAccentStyle(mode = LayerAccentMode.NONE)
+        LayerAccentMode.OUTLINE -> LayerAccentStyle(
+            mode = LayerAccentMode.OUTLINE,
+            outlineWidth = 4f,
+            accentColorArgb = 0xFF000000L
+        )
+        LayerAccentMode.REVERSE_OUTLINE -> LayerAccentStyle(
+            mode = LayerAccentMode.REVERSE_OUTLINE,
+            outlineWidth = 2.5f,
+            accentColorArgb = 0xFFFFFFFFL
+        )
+        LayerAccentMode.BACKGROUND -> LayerAccentStyle(
+            mode = LayerAccentMode.BACKGROUND,
+            accentColorArgb = 0xFF000000L,
+            bgCornerRadius = 16f,
+            bgPadding = 14f
+        )
+        LayerAccentMode.REVERSE_BACKGROUND -> LayerAccentStyle(
+            mode = LayerAccentMode.REVERSE_BACKGROUND,
+            accentColorArgb = 0xFFFFFFFFL,
+            bgCornerRadius = 16f,
+            bgPadding = 14f
+        )
+        LayerAccentMode.SHADOW -> LayerAccentStyle(
+            mode = LayerAccentMode.SHADOW,
+            accentColorArgb = 0xDD000000L,
+            shadowBlur = 12f,
+            shadowDistance = 10f
+        )
+    }
+}
+
+@Composable
+private fun AccentPresetCard(
+    mode: LayerAccentMode,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cardBg = Color(0xFF23262C)
+    val borderColor = if (selected) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.08f)
+    Box(
+        modifier = modifier
+            .height(68.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(cardBg)
+            .border(if (selected) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .testTag("accent_card_${mode.name.lowercase()}"),
+        contentAlignment = Alignment.Center
+    ) {
+        when (mode) {
+            LayerAccentMode.NONE -> {
+                Text(
+                    text = "None",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFF9BA1AC),
+                    textAlign = TextAlign.Center
+                )
+            }
+            LayerAccentMode.OUTLINE -> {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "Outline",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            drawStyle = Stroke(width = 7f, join = StrokeJoin.Round)
+                        )
+                    )
+                    Text(
+                        text = "Outline",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+            }
+            LayerAccentMode.REVERSE_OUTLINE -> {
+                Text(
+                    text = "Reverse\nOutline",
+                    fontSize = 14.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White.copy(alpha = 0.92f),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        drawStyle = Stroke(width = 2.5f, join = StrokeJoin.Round)
+                    )
+                )
+            }
+            LayerAccentMode.BACKGROUND -> {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF0B0C0E))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Background",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White
+                    )
+                }
+            }
+            LayerAccentMode.REVERSE_BACKGROUND -> {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Reverse\nBackground",
+                        fontSize = 12.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF1A1C20),
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+            LayerAccentMode.SHADOW -> {
+                Text(
+                    text = "Shadow",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        shadow = Shadow(
+                            color = Color.Black.copy(alpha = 0.9f),
+                            offset = Offset(3f, 5f),
+                            blurRadius = 8f
+                        )
+                    )
+                )
+            }
+        }
+
+        if (selected && mode != LayerAccentMode.NONE) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .padding(4.dp)
+                    .testTag("accent_card_tune_badge")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Tune,
+                    contentDescription = "Adjust Accent",
+                    tint = Color.White,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
     }
 }
 

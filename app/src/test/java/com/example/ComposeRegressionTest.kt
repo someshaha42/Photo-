@@ -25,6 +25,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.ProjectEntity
@@ -37,6 +38,7 @@ import com.example.model.CanvasDimensions
 import com.example.model.ImageCropRect
 import com.example.model.ImageCropShape
 import com.example.model.ImageLayer
+import com.example.model.LayerAccentMode
 import com.example.model.ProjectDocument
 import com.example.model.TextLayer
 import com.example.ui.PendingImportPhoto
@@ -731,19 +733,20 @@ class ComposeRegressionTest {
         composeRule.onNodeWithTag("tool_drawer_resize_bl").assertDoesNotExist()
         composeRule.onNodeWithTag("tool_drawer_resize_br").assertDoesNotExist()
 
-        // 2. Preview Window Toggle in 3-Dot Menu (OFF by default -> ON opens FloatingPreviewWindow -> X closes it)
-        assertFalse(vm.settings.value.previewWindowEnabled)
+        // 2. Preview Window & Background options are removed from 3-Dot Menu
         composeRule.onNodeWithTag("floating_preview_window").assertDoesNotExist()
         composeRule.onNodeWithTag("three_dot_menu_button").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("menu_preview_toggle").performClick()
+        composeRule.onNodeWithTag("menu_preview_toggle").assertDoesNotExist()
+        composeRule.onNodeWithText("2. Background").assertDoesNotExist()
+        composeRule.onNodeWithText("1. Canvas").assertIsDisplayed()
+        composeRule.onNodeWithText("2. Emoji").assertIsDisplayed()
+        composeRule.onNodeWithText("3. My Projects").assertIsDisplayed()
+        composeRule.onNodeWithText("4. Settings").assertIsDisplayed()
+        composeRule.onNodeWithTag("editor_root_theme_background").performTouchInput {
+            click(Offset(6f, 6f))
+        }
         composeRule.waitForIdle()
-        assertTrue(vm.settings.value.previewWindowEnabled)
-        composeRule.onNodeWithTag("floating_preview_window").assertIsDisplayed()
-        composeRule.onNodeWithTag("preview_window_close_button").performClick()
-        composeRule.waitForIdle()
-        assertFalse(vm.settings.value.previewWindowEnabled)
-        composeRule.onNodeWithTag("floating_preview_window").assertDoesNotExist()
 
         // Confirm draft text -> creates 1 layer
         composeRule.onNodeWithTag("text_confirm_button").performClick()
@@ -793,7 +796,7 @@ class ComposeRegressionTest {
         composeRule.onNodeWithTag("top_tool_crop").assertIsDisplayed()
         composeRule.onNodeWithTag("bottom_tool_crop").assertDoesNotExist()
 
-        // Open Filter -> Blend ("Normal (Default)" + 7 modes), Glow (Enable/Color/Spread/Size + Stroke/Opacity), Fill (Color + Media)
+        // Open Filter -> Blend ("Normal (Default)" + 7 modes), Glow (Enable/Color/Spread/Size + Stroke/Opacity), Fill (Color + Media), Accent
         composeRule.onNodeWithTag("top_tool_filter").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("filter_tab_blend").assertIsDisplayed()
@@ -807,6 +810,9 @@ class ComposeRegressionTest {
         composeRule.onNodeWithTag("filter_tab_fill").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("filter_fill_pick_media").assertExists()
+        composeRule.onNodeWithTag("filter_tab_accent").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("accent_card_outline").assertIsDisplayed()
 
         // Duplicate Opacity is removed from Rotate & Adjust
         composeRule.onNodeWithTag("bottom_tool_rotate").performClick()
@@ -1106,6 +1112,71 @@ class ComposeRegressionTest {
         composeRule.onNodeWithTag("three_d_mode_scale").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("three_d_mode_skew").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
+    }
+
+    @Test
+    fun accentTabGridAdjustmentAndUniversalDragCloseHandleWork() {
+        val vm = StudioViewModel(ApplicationProvider.getApplicationContext())
+        vm.createNewProject()
+        val textId = vm.addTextLayer("ACCENT TEST")!!
+        vm.openToolDrawer(ToolDrawerTab.FILTER)
+
+        composeRule.setContent {
+            PixelForgeTheme {
+                EditorScreen(
+                    viewModel = vm,
+                    onNavigateBack = {},
+                    onPickPhotosDirect = {},
+                    onOpenFontLibrary = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Accent Tab shows all 6 presets; first tap applies, second tap opens Adjustment View (< Accent ✓ + Reset)
+        composeRule.onNodeWithTag("filter_tab_accent").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("accent_card_none").assertIsDisplayed()
+        composeRule.onNodeWithTag("accent_card_outline").assertIsDisplayed()
+        composeRule.onNodeWithTag("accent_card_reverse_outline").assertIsDisplayed()
+        composeRule.onNodeWithTag("accent_card_background").assertIsDisplayed()
+        composeRule.onNodeWithTag("accent_card_reverse_background").assertIsDisplayed()
+        composeRule.onNodeWithTag("accent_card_shadow").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("accent_card_outline").performClick()
+        composeRule.waitForIdle()
+        val afterSelect = StudioViewModel.findLayerRecursive(vm.document.value.layers, textId) as TextLayer
+        assertEquals(LayerAccentMode.OUTLINE, afterSelect.accent.mode)
+        composeRule.onNodeWithTag("accent_card_tune_badge").assertIsDisplayed()
+
+        // Tap selected card again -> Adjustment View
+        composeRule.onNodeWithTag("accent_card_outline").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("accent_adjustment_view").assertIsDisplayed()
+        composeRule.onNodeWithTag("accent_outline_width_slider").assertIsDisplayed()
+        composeRule.onNodeWithTag("accent_reset_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("accent_done_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("accent_card_outline").assertIsDisplayed()
+
+        // 2. Universal Top-Center Minus Drag-Down Handle closes Filter, Corner Pin, AND 3D tabs
+        composeRule.onNodeWithTag("tool_drawer_drag_close_handle").performTouchInput { swipeDown() }
+        composeRule.waitForIdle()
+        assertEquals(ToolDrawerTab.NONE, vm.activeToolDrawer.value)
+
+        composeRule.onNodeWithTag("top_tool_corner_pin").performClick()
+        composeRule.waitForIdle()
+        assertEquals(ToolDrawerTab.CORNER_PIN, vm.activeToolDrawer.value)
+        composeRule.onNodeWithTag("tool_drawer_drag_close_handle").performTouchInput { swipeDown() }
+        composeRule.waitForIdle()
+        assertEquals(ToolDrawerTab.NONE, vm.activeToolDrawer.value)
+
+        composeRule.onNodeWithTag("top_tool_3d").performClick()
+        composeRule.waitForIdle()
+        assertEquals(ToolDrawerTab.THREE_D, vm.activeToolDrawer.value)
+        composeRule.onNodeWithTag("tool_drawer_drag_close_handle").performTouchInput { swipeDown() }
+        composeRule.waitForIdle()
+        assertEquals(ToolDrawerTab.NONE, vm.activeToolDrawer.value)
     }
 }
 
