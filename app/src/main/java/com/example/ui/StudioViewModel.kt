@@ -349,6 +349,13 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
         _activeToolDrawer.value = nextTab
+        if (nextTab == ToolDrawerTab.NONE) {
+            val selected = findLayerRecursive(_document.value.layers, _document.value.selectedLayerId)
+            if (selected !is TextLayer) {
+                _draftText.value = ""
+                lastAppliedCaseMode = null
+            }
+        }
     }
 
     fun closeToolDrawer() {
@@ -385,21 +392,16 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun dismissAllOverlaysAndSelection() {
+        _showProjectsDrawer.value = false
+        if (_activeToolDrawer.value != ToolDrawerTab.NONE) {
+            // Never close an open tool tab or deselect the active layer on empty canvas / empty chrome taps.
+            // An open tab closes only via Back navigation or tapping the active tab again.
+            return
+        }
         endTransformTransaction()
         resetCreatorViewTransientState()
         _isCornerPinAddPointMode.value = false
         _isEditingFillMedia.value = false
-        if (_activeToolDrawer.value == ToolDrawerTab.CORNER_PIN) {
-            restoreLocksAfterCornerPin()
-        } else if (_activeToolDrawer.value == ToolDrawerTab.TEXT &&
-            _document.value.selectedLayerId == null &&
-            _draftText.value.isNotBlank()
-        ) {
-            addTextLayer(_draftText.value)
-        }
-        _activeToolDrawer.value = ToolDrawerTab.NONE
-        // Sticky drawers & modes: do NOT auto-close showLayersDrawer or isZoomMode on canvas/background tap!
-        _showProjectsDrawer.value = false
         _eyedropperTarget.value = EyedropperTarget.NONE
         _draftText.value = ""
         lastAppliedCaseMode = null
@@ -879,31 +881,22 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun onCanvasLayerTapped(layerId: String) {
+        val currentTab = _activeToolDrawer.value
+        val targetLayer = findLayerRecursive(_document.value.layers, layerId)
+        if (!_isMultiSelectMode.value) {
+            val incompatibleWithOpenTab = when (currentTab) {
+                ToolDrawerTab.TEXT, ToolDrawerTab.FONT -> targetLayer !is TextLayer
+                ToolDrawerTab.ADJUST -> targetLayer !is ImageLayer
+                else -> false
+            }
+            if (incompatibleWithOpenTab) {
+                return
+            }
+        }
         selectLayer(layerId)
         if (_isMultiSelectMode.value) return
-        val layer = findLayerRecursive(_document.value.layers, layerId)
-        val currentTab = _activeToolDrawer.value
-        when (layer) {
-            is TextLayer -> {
-                if (currentTab != ToolDrawerTab.COLOR &&
-                    currentTab != ToolDrawerTab.FONT &&
-                    currentTab != ToolDrawerTab.ROTATE &&
-                    currentTab != ToolDrawerTab.CORNER_PIN &&
-                    currentTab != ToolDrawerTab.THREE_D &&
-                    currentTab != ToolDrawerTab.CROP &&
-                    currentTab != ToolDrawerTab.FILTER
-                ) {
-                    _activeToolDrawer.value = ToolDrawerTab.TEXT
-                }
-            }
-            is ImageLayer, is GroupLayer -> {
-                if (currentTab == ToolDrawerTab.TEXT ||
-                    currentTab == ToolDrawerTab.FONT
-                ) {
-                    _activeToolDrawer.value = ToolDrawerTab.NONE
-                }
-            }
-            else -> Unit
+        if (targetLayer is TextLayer && currentTab == ToolDrawerTab.NONE) {
+            _activeToolDrawer.value = ToolDrawerTab.TEXT
         }
     }
 
@@ -1070,6 +1063,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun openTextToolDrawer() {
+        if (_activeToolDrawer.value == ToolDrawerTab.TEXT) {
+            closeToolDrawer()
+            return
+        }
         val current = _document.value
         val selected = findLayerRecursive(current.layers, current.selectedLayerId)
         if (selected is TextLayer) {
@@ -1084,6 +1081,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun startNewTextDraft() {
+        if (_activeToolDrawer.value == ToolDrawerTab.TEXT && _document.value.selectedLayerId == null) {
+            closeToolDrawer()
+            return
+        }
         lastAppliedCaseMode = null
         _draftText.value = ""
         _draftTextStyle.value = TextLayer(

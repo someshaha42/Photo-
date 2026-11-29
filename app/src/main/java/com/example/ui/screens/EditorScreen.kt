@@ -15,6 +15,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -139,13 +140,12 @@ import com.example.ui.components.ColorPalettePickerDialog
 import com.example.ui.components.ColorToolPanel
 import com.example.ui.components.CornerPinToolPanel
 import com.example.ui.components.CropToolPanel
+import com.example.ui.components.DockedThreeDControllerPanel
 import com.example.ui.components.EditorCanvasViewport
 import com.example.ui.components.EmojiSettingsPanel
 import com.example.ui.components.FilterToolPanel
-import com.example.ui.components.FloatingDraggableResizablePanel
 import com.example.ui.components.FloatingEyedropperOverlay
 import com.example.ui.components.FloatingPreviewWindow
-import com.example.ui.components.FloatingThreeDControllerPanel
 import com.example.ui.components.FontBrowserToolPanel
 import com.example.ui.components.HorizontalLayerStrip
 import com.example.ui.components.LayersSideDrawer
@@ -677,21 +677,23 @@ fun EditorScreen(
             val estimatedCanvasH = ((availW - 16.dp).coerceAtLeast(120.dp)) / canvasRatio
             val spareVerticalDp = (availH - estimatedCanvasH).coerceAtLeast(0.dp)
             val isSpaciousLandscapeCanvas = canvasRatio > 1.15f && spareVerticalDp > 220.dp
-            val maxSafeDrawerHeight = (availH - 92.dp).coerceAtLeast(72.dp)
-            val toolDrawerMaxHeight = when {
-                isClearTypingMode -> 140.dp
-                isSpaciousLandscapeCanvas -> (spareVerticalDp - 88.dp).coerceIn(280.dp, 460.dp)
-                else -> 265.dp
+            val centerCanvasInSpaciousLandscape = isSpaciousLandscapeCanvas && activeToolDrawer == ToolDrawerTab.NONE
+            val bottomBarReserveDp = if (isClearTypingMode || isCreatorViewActive) 0.dp else 72.dp
+            val maxSafeDrawerHeight = (availH - bottomBarReserveDp - 120.dp).coerceAtLeast(96.dp)
+            val dockedPanelHeight = when {
+                isClearTypingMode -> 136.dp
+                isSpaciousLandscapeCanvas -> (availH * 0.34f).coerceIn(148.dp, 210.dp)
+                else -> (availH * 0.25f).coerceIn(156.dp, 192.dp)
             }.coerceAtMost(maxSafeDrawerHeight)
 
             Column(modifier = Modifier.fillMaxSize()) {
-                if (isSpaciousLandscapeCanvas) {
+                if (centerCanvasInSpaciousLandscape) {
                     Spacer(modifier = Modifier.weight(0.28f))
                 }
 
-                // Canvas Viewport
+                // Canvas Viewport (strictly above bottom layers/tabs/docked option panel)
                 Box(
-                    modifier = (if (isSpaciousLandscapeCanvas) {
+                    modifier = (if (centerCanvasInSpaciousLandscape) {
                         Modifier
                             .fillMaxWidth()
                             .height(estimatedCanvasH.coerceIn(140.dp, availH * 0.56f))
@@ -796,13 +798,13 @@ fun EditorScreen(
                     }
                 }
 
-                if (isSpaciousLandscapeCanvas) {
+                if (centerCanvasInSpaciousLandscape) {
                     Spacer(modifier = Modifier.height(10.dp))
                 }
 
-                // Always-visible Layer Strip + Single-Row Bottom Tool Bar (hidden in Creator View)
+                // Bottom Dock Area: Layer Strip (when closed) OR Docked Scrollable Option Panel (when open) + Bottom Tool Bar
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    // Always-visible Horizontal Layer Strip whenever NO floating tool option panel is open
+                    // Always-visible Horizontal Layer Strip whenever NO tool option panel is open
                     AnimatedVisibility(
                         visible = activeToolDrawer == ToolDrawerTab.NONE && !isCreatorViewActive,
                         enter = expandVertically(animationSpec = tween(motionSpecs.panelEnterMs)),
@@ -815,6 +817,165 @@ fun EditorScreen(
                             onSelectLayer = { viewModel.selectLayer(it) },
                             onMoveLayerOrder = { id, dir -> viewModel.moveLayerOrder(id, dir) }
                         )
+                    }
+
+                    // Docked Non-Floating Tool Option Panel (top capped below canvas, scrollable top-to-bottom inside)
+                    if (activeToolDrawer != ToolDrawerTab.NONE) {
+                        if (activeToolDrawer == ToolDrawerTab.THREE_D) {
+                            if (selectedLayer != null) {
+                                DockedThreeDControllerPanel(
+                                    selectedLayer = selectedLayer,
+                                    canUndo = canUndo,
+                                    canRedo = canRedo,
+                                    onUndo = { viewModel.undo() },
+                                    onRedo = { viewModel.redo() },
+                                    onMoveXY = { dxNorm, dyNorm -> viewModel.moveSelectedLayerXYTransient(dxNorm, dyNorm) },
+                                    onUpdate3D = { transform -> viewModel.updateSelectedLayer3DTransient(transform) },
+                                    onSetRotationZ = { deg -> viewModel.setSelectedLayerRotation(deg) },
+                                    onScale3D = { sc, sx, sy -> viewModel.scaleSelectedLayer3DTransient(sc, sx, sy) },
+                                    onResetMode = { modeIdx -> viewModel.resetSelectedLayer3DMode(modeIdx) },
+                                    onCenterLayer = { viewModel.centerSelectedLayer() },
+                                    onResetAll = { viewModel.resetAllSelectedLayer3D() },
+                                    onEndTransaction = { viewModel.endTransformTransaction() },
+                                    panelHeight = dockedPanelHeight
+                                )
+                            }
+                        } else {
+                            val dockedShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+                            Surface(
+                                shape = dockedShape,
+                                color = MaterialTheme.colorScheme.surface,
+                                tonalElevation = 3.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(dockedPanelHeight)
+                                    .border(
+                                        width = 1.dp,
+                                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+                                        shape = dockedShape
+                                    )
+                                    .pointerInput(Unit) { detectTapGestures { } }
+                                    .testTag("tool_drawer_container")
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(top = 4.dp, bottom = if (isClearTypingMode) 2.dp else 8.dp)
+                                ) {
+                                    when (activeToolDrawer) {
+                                        ToolDrawerTab.CROP -> {
+                                            CropToolPanel(
+                                                selectedLayer = selectedLayer,
+                                                onResetCrop = { viewModel.resetSelectedLayerCrop() },
+                                                onDone = { viewModel.closeToolDrawer() }
+                                            )
+                                        }
+                                        ToolDrawerTab.COLOR -> {
+                                            ColorToolPanel(
+                                                selectedLayer = selectedLayer,
+                                                onSetColorTransient = { viewModel.setSelectedLayerColorTransient(it) },
+                                                onCommitColor = { viewModel.applyColorToSelectedLayer(it) },
+                                                onLaunchFloatingEyedropper = {
+                                                    viewModel.startEyedropper(EyedropperTarget.SELECTED_LAYER)
+                                                }
+                                            )
+                                        }
+                                        ToolDrawerTab.FONT -> {
+                                            FontBrowserToolPanel(
+                                                selectedTextLayer = selectedTextLayer,
+                                                draftStyle = draftTextStyle,
+                                                fonts = fonts,
+                                                fontsRecentToOld = fontsRecentToOld,
+                                                selectedFontId = selectedFontId,
+                                                renderEngine = viewModel.fontRenderEngine,
+                                                onSelectFont = { viewModel.applyFontGloballyAndToSelection(it) },
+                                                onUpdateTextSize = { sz ->
+                                                    viewModel.updateSelectedTextLayerTransient { it.copy(fontSizeSp = sz) }
+                                                },
+                                                onUpdateTextSizeFinished = {
+                                                    viewModel.endTransformTransaction()
+                                                },
+                                                onImportFontsClick = onImportFontsClick,
+                                                onImportArchiveClick = onImportArchiveClick,
+                                                onOpenFullFontLibrary = onOpenFontLibrary
+                                            )
+                                        }
+                                        ToolDrawerTab.PHOTO -> Unit
+                                        ToolDrawerTab.TEXT -> {
+                                            TextToolPanel(
+                                                selectedTextLayer = selectedTextLayer,
+                                                draftText = draftText,
+                                                draftStyle = draftTextStyle,
+                                                activeFont = activeFont,
+                                                onTextChangeLive = { viewModel.updateSelectedTextTransient(it) },
+                                                onConfirmText = { viewModel.confirmTextBox() },
+                                                onCycleTextCase = { viewModel.cycleTextCase() },
+                                                onOpenFontLibrary = onOpenFontLibrary,
+                                                onUpdateTextLayer = { viewModel.updateSelectedTextLayer(it) },
+                                                onUpdateTextLayerTransient = { viewModel.updateSelectedTextLayerTransient(it) },
+                                                onEndTransaction = { viewModel.endTransformTransaction() },
+                                                isCompactImeMode = isClearTypingMode
+                                            )
+                                        }
+                                        ToolDrawerTab.ADJUST -> {
+                                            AdjustToolPanel(
+                                                selectedImageLayer = selectedImageLayer,
+                                                onUpdateAdjustments = { viewModel.updateSelectedImageAdjustments(it) },
+                                                onResetAdjustments = { viewModel.resetSelectedImageAdjustments() },
+                                                onEndTransaction = { viewModel.endTransformTransaction() }
+                                            )
+                                        }
+                                        ToolDrawerTab.ROTATE -> {
+                                            RotateTransformPanel(
+                                                selectedLayer = selectedLayer,
+                                                onRotateBy = { viewModel.rotateSelectedLayerBy(it) },
+                                                onSetRotation = { viewModel.setSelectedLayerRotation(it) },
+                                                onSetScale = { viewModel.setSelectedLayerScale(it) },
+                                                onMoveOrder = { dir ->
+                                                    selectedLayer?.let { viewModel.moveLayerOrder(it.id, dir) }
+                                                },
+                                                onDuplicate = {
+                                                    selectedLayer?.let { viewModel.duplicateLayer(it.id) }
+                                                },
+                                                onEndTransaction = { viewModel.endTransformTransaction() }
+                                            )
+                                        }
+                                        ToolDrawerTab.CORNER_PIN -> {
+                                            CornerPinToolPanel(
+                                                canUndo = canUndo,
+                                                isAddPointMode = isCornerPinAddPointMode,
+                                                puppetPinCount = selectedLayer?.cornerPin?.puppetPins?.size ?: 0,
+                                                onToggleAddPointMode = { viewModel.toggleCornerPinAddPointMode() },
+                                                onClearPuppetPins = {
+                                                    selectedLayer?.let { viewModel.clearPuppetPins(it.id) }
+                                                },
+                                                onUndo = { viewModel.undo() },
+                                                onConfirm = { viewModel.confirmCornerPin() }
+                                            )
+                                        }
+                                        ToolDrawerTab.FILTER -> {
+                                            FilterToolPanel(
+                                                selectedLayer = selectedLayer,
+                                                isEditingFillMedia = isEditingFillMedia,
+                                                onSetBlendMode = { viewModel.setSelectedLayerBlendMode(it) },
+                                                onUpdateEffectStyleTransient = { transform ->
+                                                    viewModel.updateSelectedLayerEffectStyle(transform, transient = true)
+                                                },
+                                                onSetOpacityTransient = { viewModel.setSelectedLayerOpacity(it) },
+                                                onSetFillColor = { viewModel.setSelectedLayerFillColor(it) },
+                                                onPickFillMedia = onPickFillMediaDirect,
+                                                onSetEditingFillMedia = { viewModel.setEditingFillMedia(it) },
+                                                onClearFillMedia = { viewModel.clearSelectedLayerFillMedia() },
+                                                onLaunchEyedropper = { target -> viewModel.startEyedropper(target) },
+                                                onEndTransaction = { viewModel.endTransformTransaction() }
+                                            )
+                                        }
+                                        ToolDrawerTab.THREE_D, ToolDrawerTab.NONE -> Unit
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     // Original-Size Context-Sensitive Bottom Tool Bar
@@ -995,7 +1156,7 @@ fun EditorScreen(
                     }
                 }
 
-                if (isSpaciousLandscapeCanvas && activeToolDrawer == ToolDrawerTab.NONE) {
+                if (centerCanvasInSpaciousLandscape) {
                     Spacer(modifier = Modifier.weight(0.72f))
                 }
             }
@@ -1092,159 +1253,6 @@ fun EditorScreen(
                             )
                         },
                     onClick = { viewModel.toggleLayersDrawer() }
-                )
-            }
-
-            // Universal Floating & 4-Corner-Resizable Option Panels (canvas stays fixed full-size underneath)
-            if (activeToolDrawer != ToolDrawerTab.NONE && activeToolDrawer != ToolDrawerTab.THREE_D) {
-                FloatingDraggableResizablePanel(
-                    panelTag = "tool_drawer_container",
-                    dragHandleTag = "tool_drawer_drag_handle",
-                    resizeTagPrefix = "tool_drawer_resize",
-                    defaultAlignment = Alignment.BottomCenter,
-                    bottomClearanceDp = if (isClearTypingMode || isCreatorViewActive) 10.dp else 72.dp,
-                    defaultHeightDp = toolDrawerMaxHeight,
-                    minWidthDp = 210.dp,
-                    minHeightDp = if (isClearTypingMode) 90.dp else 110.dp,
-                    showTopDragHandleStrip = !isClearTypingMode,
-                    onDismissSwipeDown = { viewModel.closeToolDrawer() }
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(bottom = if (isClearTypingMode) 2.dp else 8.dp)
-                    ) {
-                        when (activeToolDrawer) {
-                            ToolDrawerTab.CROP -> {
-                                CropToolPanel(
-                                    selectedLayer = selectedLayer,
-                                    onResetCrop = { viewModel.resetSelectedLayerCrop() },
-                                    onDone = { viewModel.closeToolDrawer() }
-                                )
-                            }
-                            ToolDrawerTab.COLOR -> {
-                                ColorToolPanel(
-                                    selectedLayer = selectedLayer,
-                                    onSetColorTransient = { viewModel.setSelectedLayerColorTransient(it) },
-                                    onCommitColor = { viewModel.applyColorToSelectedLayer(it) },
-                                    onLaunchFloatingEyedropper = {
-                                        viewModel.startEyedropper(EyedropperTarget.SELECTED_LAYER)
-                                    }
-                                )
-                            }
-                            ToolDrawerTab.FONT -> {
-                                FontBrowserToolPanel(
-                                    selectedTextLayer = selectedTextLayer,
-                                    draftStyle = draftTextStyle,
-                                    fonts = fonts,
-                                    fontsRecentToOld = fontsRecentToOld,
-                                    selectedFontId = selectedFontId,
-                                    renderEngine = viewModel.fontRenderEngine,
-                                    onSelectFont = { viewModel.applyFontGloballyAndToSelection(it) },
-                                    onUpdateTextSize = { sz ->
-                                        viewModel.updateSelectedTextLayerTransient { it.copy(fontSizeSp = sz) }
-                                    },
-                                    onUpdateTextSizeFinished = {
-                                        viewModel.endTransformTransaction()
-                                    },
-                                    onImportFontsClick = onImportFontsClick,
-                                    onImportArchiveClick = onImportArchiveClick,
-                                    onOpenFullFontLibrary = onOpenFontLibrary
-                                )
-                            }
-                            ToolDrawerTab.PHOTO -> Unit
-                            ToolDrawerTab.TEXT -> {
-                                TextToolPanel(
-                                    selectedTextLayer = selectedTextLayer,
-                                    draftText = draftText,
-                                    draftStyle = draftTextStyle,
-                                    activeFont = activeFont,
-                                    onTextChangeLive = { viewModel.updateSelectedTextTransient(it) },
-                                    onConfirmText = { viewModel.confirmTextBox() },
-                                    onCycleTextCase = { viewModel.cycleTextCase() },
-                                    onOpenFontLibrary = onOpenFontLibrary,
-                                    onUpdateTextLayer = { viewModel.updateSelectedTextLayer(it) },
-                                    onUpdateTextLayerTransient = { viewModel.updateSelectedTextLayerTransient(it) },
-                                    onEndTransaction = { viewModel.endTransformTransaction() },
-                                    isCompactImeMode = isClearTypingMode
-                                )
-                            }
-                            ToolDrawerTab.ADJUST -> {
-                                AdjustToolPanel(
-                                    selectedImageLayer = selectedImageLayer,
-                                    onUpdateAdjustments = { viewModel.updateSelectedImageAdjustments(it) },
-                                    onResetAdjustments = { viewModel.resetSelectedImageAdjustments() },
-                                    onEndTransaction = { viewModel.endTransformTransaction() }
-                                )
-                            }
-                            ToolDrawerTab.ROTATE -> {
-                                RotateTransformPanel(
-                                    selectedLayer = selectedLayer,
-                                    onRotateBy = { viewModel.rotateSelectedLayerBy(it) },
-                                    onSetRotation = { viewModel.setSelectedLayerRotation(it) },
-                                    onSetScale = { viewModel.setSelectedLayerScale(it) },
-                                    onMoveOrder = { dir ->
-                                        selectedLayer?.let { viewModel.moveLayerOrder(it.id, dir) }
-                                    },
-                                    onDuplicate = {
-                                        selectedLayer?.let { viewModel.duplicateLayer(it.id) }
-                                    },
-                                    onEndTransaction = { viewModel.endTransformTransaction() }
-                                )
-                            }
-                            ToolDrawerTab.CORNER_PIN -> {
-                                CornerPinToolPanel(
-                                    canUndo = canUndo,
-                                    isAddPointMode = isCornerPinAddPointMode,
-                                    puppetPinCount = selectedLayer?.cornerPin?.puppetPins?.size ?: 0,
-                                    onToggleAddPointMode = { viewModel.toggleCornerPinAddPointMode() },
-                                    onClearPuppetPins = {
-                                        selectedLayer?.let { viewModel.clearPuppetPins(it.id) }
-                                    },
-                                    onUndo = { viewModel.undo() },
-                                    onConfirm = { viewModel.confirmCornerPin() }
-                                )
-                            }
-                            ToolDrawerTab.FILTER -> {
-                                FilterToolPanel(
-                                    selectedLayer = selectedLayer,
-                                    isEditingFillMedia = isEditingFillMedia,
-                                    onSetBlendMode = { viewModel.setSelectedLayerBlendMode(it) },
-                                    onUpdateEffectStyleTransient = { transform ->
-                                        viewModel.updateSelectedLayerEffectStyle(transform, transient = true)
-                                    },
-                                    onSetOpacityTransient = { viewModel.setSelectedLayerOpacity(it) },
-                                    onSetFillColor = { viewModel.setSelectedLayerFillColor(it) },
-                                    onPickFillMedia = onPickFillMediaDirect,
-                                    onSetEditingFillMedia = { viewModel.setEditingFillMedia(it) },
-                                    onClearFillMedia = { viewModel.clearSelectedLayerFillMedia() },
-                                    onLaunchEyedropper = { target -> viewModel.startEyedropper(target) },
-                                    onEndTransaction = { viewModel.endTransformTransaction() }
-                                )
-                            }
-                            ToolDrawerTab.THREE_D, ToolDrawerTab.NONE -> Unit
-                        }
-                    }
-                }
-            }
-
-            // Floating Alight-Motion-Style 3D Controller Overlay (freely movable & 4-corner resizable)
-            if (activeToolDrawer == ToolDrawerTab.THREE_D && selectedLayer != null) {
-                FloatingThreeDControllerPanel(
-                    selectedLayer = selectedLayer,
-                    canUndo = canUndo,
-                    canRedo = canRedo,
-                    onUndo = { viewModel.undo() },
-                    onRedo = { viewModel.redo() },
-                    onMoveXY = { dxNorm, dyNorm -> viewModel.moveSelectedLayerXYTransient(dxNorm, dyNorm) },
-                    onUpdate3D = { transform -> viewModel.updateSelectedLayer3DTransient(transform) },
-                    onSetRotationZ = { deg -> viewModel.setSelectedLayerRotation(deg) },
-                    onScale3D = { sc, sx, sy -> viewModel.scaleSelectedLayer3DTransient(sc, sx, sy) },
-                    onResetMode = { modeIdx -> viewModel.resetSelectedLayer3DMode(modeIdx) },
-                    onCenterLayer = { viewModel.centerSelectedLayer() },
-                    onResetAll = { viewModel.resetAllSelectedLayer3D() },
-                    onEndTransaction = { viewModel.endTransformTransaction() }
                 )
             }
 

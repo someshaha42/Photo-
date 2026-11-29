@@ -316,12 +316,12 @@ class ComposeRegressionTest {
         composeRule.onNodeWithTag("top_tool_corner_pin").assertIsDisplayed()
         composeRule.onNodeWithTag("top_tool_3d").assertIsDisplayed()
 
-        // Open 3D Floating Panel on TextLayer
+        // Open 3D Docked Panel on TextLayer
         composeRule.onNodeWithTag("top_tool_3d").performClick()
         composeRule.waitForIdle()
         assertEquals(ToolDrawerTab.THREE_D, vm.activeToolDrawer.value)
         composeRule.onNodeWithTag("three_d_floating_panel").assertIsDisplayed()
-        composeRule.onNodeWithTag("three_d_drag_handle").assertIsDisplayed()
+        composeRule.onNodeWithTag("three_d_drag_handle").assertDoesNotExist()
         composeRule.onNodeWithTag("three_d_undo_button").assertIsDisplayed()
         composeRule.onNodeWithTag("three_d_redo_button").assertIsDisplayed()
         composeRule.onNodeWithTag("three_d_more_button").assertIsDisplayed()
@@ -561,7 +561,7 @@ class ComposeRegressionTest {
     }
 
     @Test
-    fun tappingEmptyThemeBackgroundDismissesOpenToolsAndReturnsMainOptionsWithSavedEdits() {
+    fun tappingEmptyBackgroundOrCanvasKeepsOpenToolsAndTappingActiveTabClosesThem() {
         val vm = StudioViewModel(ApplicationProvider.getApplicationContext())
         vm.createNewProject()
         val textId = vm.addTextLayer("Background Tap")!!
@@ -582,21 +582,32 @@ class ComposeRegressionTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("tool_drawer_container").assertIsDisplayed()
 
-        val bgBounds = composeRule.onNodeWithTag("editor_root_theme_background").getBoundsInRoot()
-        val drawerBounds = composeRule.onNodeWithTag("tool_drawer_container").getBoundsInRoot()
-
-        // Tap outer top-left empty theme background outside the canvas and drawer
+        // Tapping empty theme background MUST NOT close an open tab or clear the selected layer
         composeRule.onNodeWithTag("editor_root_theme_background").performTouchInput {
             click(Offset(6f, 6f))
         }
         composeRule.waitForIdle()
+        assertEquals(textId, vm.document.value.selectedLayerId)
+        assertEquals(ToolDrawerTab.COLOR, vm.activeToolDrawer.value)
 
-        assertEquals(
-            "Expected deselected layer after tap; bg=$bgBounds drawer=$drawerBounds drawerTab=${vm.activeToolDrawer.value}",
-            null,
-            vm.document.value.selectedLayerId
-        )
+        // Tapping empty canvas space MUST NOT close an open tab
+        composeRule.onNodeWithTag("editor_canvas_viewport").performTouchInput {
+            click(Offset(8f, 8f))
+        }
+        composeRule.waitForIdle()
+        assertEquals(ToolDrawerTab.COLOR, vm.activeToolDrawer.value)
+
+        // Tapping the active tab again closes the tab
+        composeRule.onNodeWithTag("bottom_tool_color").performClick()
+        composeRule.waitForIdle()
         assertEquals(ToolDrawerTab.NONE, vm.activeToolDrawer.value)
+
+        // Tapping empty background when NO tab is open deselects layer & returns main options
+        composeRule.onNodeWithTag("editor_root_theme_background").performTouchInput {
+            click(Offset(6f, 6f))
+        }
+        composeRule.waitForIdle()
+        assertEquals(null, vm.document.value.selectedLayerId)
         composeRule.onNodeWithTag("bottom_tool_photo").assertIsDisplayed()
         composeRule.onNodeWithTag("bottom_tool_text_plus").assertIsDisplayed()
         val updated = StudioViewModel.findLayerRecursive(vm.document.value.layers, textId) as TextLayer
@@ -702,22 +713,18 @@ class ComposeRegressionTest {
         assertEquals(0, vm.document.value.layers.size)
         composeRule.onNodeWithTag("draft_text_live_preview").assertIsDisplayed()
 
-        // Floating tool drawer can drag freely in BOTH X and Y, and exposes 4 corner resize handles
-        val drawerBefore = composeRule.onNodeWithTag("tool_drawer_container").getBoundsInRoot()
-        composeRule.onNodeWithTag("tool_drawer_drag_handle").performTouchInput {
-            down(center)
-            moveBy(Offset(-30f, -60f))
-            up()
-        }
-        composeRule.waitForIdle()
-        val drawerAfterDrag = composeRule.onNodeWithTag("tool_drawer_container").getBoundsInRoot()
-        assertTrue("Floating drawer moves freely in X", drawerAfterDrag.left < drawerBefore.left)
-        assertTrue("Floating drawer moves freely in Y", drawerAfterDrag.top < drawerBefore.top)
-
-        composeRule.onNodeWithTag("tool_drawer_resize_tl").assertExists()
-        composeRule.onNodeWithTag("tool_drawer_resize_tr").assertExists()
-        composeRule.onNodeWithTag("tool_drawer_resize_bl").assertExists()
-        composeRule.onNodeWithTag("tool_drawer_resize_br").assertExists()
+        // Docked tool drawer sits strictly below canvas without floating drag/resize handles
+        val canvasBounds = composeRule.onNodeWithTag("editor_canvas_viewport").getBoundsInRoot()
+        val drawerBounds = composeRule.onNodeWithTag("tool_drawer_container").getBoundsInRoot()
+        assertTrue(
+            "Docked drawer ($drawerBounds) must stay strictly below canvas ($canvasBounds)",
+            drawerBounds.top >= canvasBounds.bottom
+        )
+        composeRule.onNodeWithTag("tool_drawer_drag_handle").assertDoesNotExist()
+        composeRule.onNodeWithTag("tool_drawer_resize_tl").assertDoesNotExist()
+        composeRule.onNodeWithTag("tool_drawer_resize_tr").assertDoesNotExist()
+        composeRule.onNodeWithTag("tool_drawer_resize_bl").assertDoesNotExist()
+        composeRule.onNodeWithTag("tool_drawer_resize_br").assertDoesNotExist()
 
         // 2. Preview Window Toggle in 3-Dot Menu (OFF by default -> ON opens FloatingPreviewWindow -> X closes it)
         assertFalse(vm.settings.value.previewWindowEnabled)
@@ -817,28 +824,14 @@ class ComposeRegressionTest {
         composeRule.onNodeWithTag("corner_pin_confirm_button").performClick()
         composeRule.waitForIdle()
 
-        // 3. 3D Floating Panel moves freely in X & Y and resizes from corners
+        // 3. 3D Panel is docked below canvas without floating drag/resize handles
         composeRule.onNodeWithTag("top_tool_3d").performClick()
         composeRule.waitForIdle()
-        val tdBefore = composeRule.onNodeWithTag("three_d_floating_panel").getBoundsInRoot()
-        composeRule.onNodeWithTag("three_d_drag_handle").performTouchInput {
-            down(center)
-            moveBy(Offset(-35f, -55f))
-            up()
-        }
-        composeRule.waitForIdle()
-        val tdAfterDrag = composeRule.onNodeWithTag("three_d_floating_panel").getBoundsInRoot()
-        assertTrue("3D panel moves freely in X ($tdBefore -> $tdAfterDrag)", tdAfterDrag.left < tdBefore.left)
-        assertTrue("3D panel moves freely in Y ($tdBefore -> $tdAfterDrag)", tdAfterDrag.top < tdBefore.top)
-
-        composeRule.onNodeWithTag("three_d_resize_br").performTouchInput {
-            down(center)
-            moveBy(Offset(25f, 25f))
-            up()
-        }
-        composeRule.waitForIdle()
-        val tdAfterResize = composeRule.onNodeWithTag("three_d_floating_panel").getBoundsInRoot()
-        assertTrue("3D panel BR corner resizes wider", tdAfterResize.right - tdAfterResize.left > tdAfterDrag.right - tdAfterDrag.left)
+        val canvasBounds3d = composeRule.onNodeWithTag("editor_canvas_viewport").getBoundsInRoot()
+        val tdDocked = composeRule.onNodeWithTag("three_d_floating_panel").getBoundsInRoot()
+        assertTrue("Docked 3D panel ($tdDocked) must stay below canvas ($canvasBounds3d)", tdDocked.top >= canvasBounds3d.bottom)
+        composeRule.onNodeWithTag("three_d_drag_handle").assertDoesNotExist()
+        composeRule.onNodeWithTag("three_d_resize_br").assertDoesNotExist()
 
         // Ensure middle-right Text reflow handle changes wrapWidthNorm without stretch
         composeRule.runOnUiThread {

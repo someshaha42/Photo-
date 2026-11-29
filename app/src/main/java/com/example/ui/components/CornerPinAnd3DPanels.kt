@@ -75,6 +75,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -219,7 +220,7 @@ enum class ThreeDSubMode {
 }
 
 @Composable
-fun FloatingThreeDControllerPanel(
+fun DockedThreeDControllerPanel(
     selectedLayer: EditorLayer?,
     canUndo: Boolean,
     canRedo: Boolean,
@@ -233,10 +234,57 @@ fun FloatingThreeDControllerPanel(
     onCenterLayer: () -> Unit,
     onResetAll: () -> Unit,
     onEndTransaction: () -> Unit,
+    panelHeight: Dp = 176.dp,
     modifier: Modifier = Modifier
 ) {
     if (selectedLayer == null) return
 
+    val dockedShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+    Surface(
+        shape = dockedShape,
+        color = AmPanelBg,
+        tonalElevation = 4.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(panelHeight)
+            .border(1.dp, Color.White.copy(alpha = 0.08f), dockedShape)
+            .pointerInput(Unit) { detectTapGestures { } }
+            .testTag("three_d_floating_panel")
+    ) {
+        ThreeDControllerBody(
+            selectedLayer = selectedLayer,
+            canUndo = canUndo,
+            canRedo = canRedo,
+            onUndo = onUndo,
+            onRedo = onRedo,
+            onMoveXY = onMoveXY,
+            onUpdate3D = onUpdate3D,
+            onSetRotationZ = onSetRotationZ,
+            onScale3D = onScale3D,
+            onResetMode = onResetMode,
+            onCenterLayer = onCenterLayer,
+            onResetAll = onResetAll,
+            onEndTransaction = onEndTransaction
+        )
+    }
+}
+
+@Composable
+private fun ThreeDControllerBody(
+    selectedLayer: EditorLayer,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onMoveXY: (dxNorm: Float, dyNorm: Float) -> Unit,
+    onUpdate3D: ((Layer3DTransform) -> Layer3DTransform) -> Unit,
+    onSetRotationZ: (Float) -> Unit,
+    onScale3D: (scaleFactor: Float?, stretchXFactor: Float?, stretchYFactor: Float?) -> Unit,
+    onResetMode: (Int) -> Unit,
+    onCenterLayer: () -> Unit,
+    onResetAll: () -> Unit,
+    onEndTransaction: () -> Unit
+) {
     var activeMode by remember { mutableStateOf(ThreeDSubMode.MOVE) }
     var moveIsZAxis by remember { mutableStateOf(false) }
     var rotateAxis by remember { mutableIntStateOf(1) } // 0=X, 1=Y, 2=Z
@@ -246,25 +294,9 @@ fun FloatingThreeDControllerPanel(
     var showMoreMenu by remember { mutableStateOf(false) }
     val liveLayer by rememberUpdatedState(selectedLayer)
 
-    FloatingDraggableResizablePanel(
-        panelTag = "three_d_floating_panel",
-        dragHandleTag = "three_d_drag_handle",
-        resizeTagPrefix = "three_d_resize",
-        defaultWidthFraction = 0.96f,
-        defaultHeightDp = 268.dp,
-        minWidthDp = 210.dp,
-        minHeightDp = 165.dp,
-        defaultAlignment = Alignment.BottomCenter,
-        bottomClearanceDp = 4.dp,
-        surfaceColor = AmPanelBg,
-        borderColor = Color.White.copy(alpha = 0.08f),
-        cornerAccentColor = AmGold,
-        dragStripColor = Color.White.copy(alpha = 0.28f),
-        modifier = modifier
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // 3-Column Body (NO Keyframe diamonds, NO Easing graphs)
-            Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        // 3-Column Body (NO Keyframe diamonds, NO Easing graphs)
+        Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     // LEFT VERTICAL COLUMN: Top = Undo / Redo, Bottom = 3-dot Menu
                     Column(
                         modifier = Modifier
@@ -464,7 +496,7 @@ fun FloatingThreeDControllerPanel(
                     ) {
                         val railBtnModifier = Modifier
                             .weight(1f, fill = false)
-                            .sizeIn(minWidth = 36.dp, minHeight = 36.dp, maxWidth = 46.dp, maxHeight = 46.dp)
+                            .sizeIn(minWidth = 34.dp, minHeight = 30.dp, maxWidth = 46.dp, maxHeight = 46.dp)
                         RightRailModeButton(
                             selected = activeMode == ThreeDSubMode.MOVE,
                             tag = "three_d_mode_move",
@@ -509,7 +541,6 @@ fun FloatingThreeDControllerPanel(
             }
         }
     }
-}
 
 @Composable
 private fun ThreeDMoveCenterPanel(
@@ -1094,7 +1125,7 @@ private fun RightRailModeButton(
 ) {
     Box(
         modifier = modifier
-            .sizeIn(minWidth = 34.dp, minHeight = 34.dp, maxWidth = 46.dp, maxHeight = 46.dp)
+            .sizeIn(minWidth = 34.dp, minHeight = 30.dp, maxWidth = 46.dp, maxHeight = 46.dp)
             .fillMaxSize()
             .clip(RoundedCornerShape(10.dp))
             .background(if (selected) AmActiveModeBg else Color.Transparent)
