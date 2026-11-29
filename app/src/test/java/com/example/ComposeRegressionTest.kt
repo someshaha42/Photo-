@@ -1053,17 +1053,31 @@ class ComposeRegressionTest {
         composeRule.waitForIdle()
 
         assertTrue(vm.isCreatorViewActive.value)
-        composeRule.onNodeWithTag("creator_active_tab_button").assertIsDisplayed()
+        assertEquals(
+            "Top Creator active tab pill must not be shown",
+            0,
+            composeRule.onAllNodesWithTag("creator_active_tab_button").fetchSemanticsNodes().size
+        )
         composeRule.onNodeWithTag("tool_drawer_container").assertIsDisplayed()
         assertFalse(
             "Floating Creator Eye button must not be shown",
             composeRule.onAllNodesWithTag("creator_view_eye_button").fetchSemanticsNodes().isNotEmpty()
         )
-        assertFalse("Top add button must be hidden in Creator View", composeRule.onAllNodesWithTag("top_add_button").fetchSemanticsNodes().isNotEmpty())
-        assertFalse("Bottom dock must be hidden in Creator View", composeRule.onAllNodesWithTag("bottom_tool_rotate").fetchSemanticsNodes().isNotEmpty())
+        // TopBar and BottomDock controls remain mounted in-place (alpha=0f) and still clickable in Creator View
+        composeRule.onNodeWithTag("top_add_button").assertExists()
+        composeRule.onNodeWithTag("bottom_tool_rotate").performClick()
+        composeRule.waitForIdle()
+        assertEquals(ToolDrawerTab.ROTATE, vm.activeToolDrawer.value)
+        assertTrue(vm.isCreatorViewActive.value)
 
-        // Exiting the active tool tab automatically returns Creator View to normal while keeping setting enabled
-        composeRule.onNodeWithTag("creator_active_tab_button").performClick()
+        // Switching to Corner Pin in Creator View keeps handles interactive and exits Creator View on close
+        composeRule.onNodeWithTag("top_tool_corner_pin").performClick()
+        composeRule.waitForIdle()
+        assertEquals(ToolDrawerTab.CORNER_PIN, vm.activeToolDrawer.value)
+        composeRule.onNodeWithTag("corner_pin_handle_0").assertExists()
+
+        // Dragging down universal close handle closes the tab and returns Creator View to normal while keeping setting enabled
+        composeRule.onNodeWithTag("tool_drawer_drag_close_handle").performTouchInput { swipeDown() }
         composeRule.waitForIdle()
         assertFalse(vm.isCreatorViewActive.value)
         composeRule.onNodeWithTag("top_add_button").assertIsDisplayed()
@@ -1158,6 +1172,17 @@ class ComposeRegressionTest {
         composeRule.onNodeWithTag("accent_done_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("accent_card_outline").assertIsDisplayed()
+
+        // Tap Reverse Outline and Reverse Background cards and verify modes update cleanly
+        composeRule.onNodeWithTag("accent_card_reverse_outline").performClick()
+        composeRule.waitForIdle()
+        val afterRevOutline = StudioViewModel.findLayerRecursive(vm.document.value.layers, textId) as TextLayer
+        assertEquals(LayerAccentMode.REVERSE_OUTLINE, afterRevOutline.accent.mode)
+
+        composeRule.onNodeWithTag("accent_card_reverse_background").performClick()
+        composeRule.waitForIdle()
+        val afterRevBg = StudioViewModel.findLayerRecursive(vm.document.value.layers, textId) as TextLayer
+        assertEquals(LayerAccentMode.REVERSE_BACKGROUND, afterRevBg.accent.mode)
 
         // 2. Universal Top-Center Minus Drag-Down Handle closes Filter, Corner Pin, AND 3D tabs
         composeRule.onNodeWithTag("tool_drawer_drag_close_handle").performTouchInput { swipeDown() }

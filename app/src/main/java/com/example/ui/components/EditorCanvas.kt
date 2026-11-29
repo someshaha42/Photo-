@@ -195,7 +195,7 @@ fun EditorCanvasViewport(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .clipToBounds()
+            .then(if (!isCreatorViewActive || isPreviewMirror) Modifier.clipToBounds() else Modifier)
             .then(
                 if (isPreviewMirror) {
                     Modifier
@@ -399,23 +399,24 @@ fun EditorCanvasViewport(
                     translationX = canvasPan.first
                     translationY = canvasPan.second
                 }
-                .clip(RoundedCornerShape(4.dp))
                 .then(
                     if (!isCreatorViewActive || isPreviewMirror) {
-                        Modifier.border(
-                            width = 1.5.dp,
-                            color = when {
-                                isEyedropperActive -> StudioAmber
-                                isCropMode -> StudioEmerald
-                                isCornerPinMode -> StudioAzure
-                                isZoomMode -> StudioAzure
-                                else -> MaterialTheme.colorScheme.outline
-                            },
-                            shape = RoundedCornerShape(4.dp)
-                        )
+                        Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .border(
+                                width = 1.5.dp,
+                                color = when {
+                                    isEyedropperActive -> StudioAmber
+                                    isCropMode -> StudioEmerald
+                                    isCornerPinMode -> StudioAzure
+                                    isZoomMode -> StudioAzure
+                                    else -> MaterialTheme.colorScheme.outline
+                                },
+                                shape = RoundedCornerShape(4.dp)
+                            )
+                            .clipToBounds()
                     } else Modifier
                 )
-                .clipToBounds()
                 .testTag("editor_canvas_viewport")
                 .then(
                     if (!isPreviewMirror && isEyedropperActive) {
@@ -1619,9 +1620,9 @@ private fun RenderCanvasLayerNode(
                         val accentBleed = if (layer.accent.isEnabled()) {
                             val rawBleed = when (layer.accent.mode) {
                                 com.example.model.LayerAccentMode.OUTLINE,
-                                com.example.model.LayerAccentMode.REVERSE_OUTLINE -> layer.accent.outlineWidth * 1.5f + 6f
+                                com.example.model.LayerAccentMode.REVERSE_OUTLINE -> layer.accent.outlineWidth * 1.7f + 8f
                                 com.example.model.LayerAccentMode.BACKGROUND,
-                                com.example.model.LayerAccentMode.REVERSE_BACKGROUND -> layer.accent.bgPadding * 1.5f + 8f
+                                com.example.model.LayerAccentMode.REVERSE_BACKGROUND -> layer.accent.bgPadding * 1.7f + 10f
                                 com.example.model.LayerAccentMode.SHADOW -> layer.accent.shadowDistance + layer.accent.shadowBlur * 1.5f + 8f
                                 com.example.model.LayerAccentMode.NONE -> 0f
                             }
@@ -2527,9 +2528,9 @@ private fun renderGroupChildToAndroidCanvas(
                 val accentBleed = if (layer.accent.isEnabled()) {
                     val rawBleed = when (layer.accent.mode) {
                         com.example.model.LayerAccentMode.OUTLINE,
-                        com.example.model.LayerAccentMode.REVERSE_OUTLINE -> layer.accent.outlineWidth * 1.5f + 6f
+                        com.example.model.LayerAccentMode.REVERSE_OUTLINE -> layer.accent.outlineWidth * 1.7f + 8f
                         com.example.model.LayerAccentMode.BACKGROUND,
-                        com.example.model.LayerAccentMode.REVERSE_BACKGROUND -> layer.accent.bgPadding * 1.5f + 8f
+                        com.example.model.LayerAccentMode.REVERSE_BACKGROUND -> layer.accent.bgPadding * 1.7f + 10f
                         com.example.model.LayerAccentMode.SHADOW -> layer.accent.shadowDistance + layer.accent.shadowBlur * 1.5f + 8f
                         com.example.model.LayerAccentMode.NONE -> 0f
                     }

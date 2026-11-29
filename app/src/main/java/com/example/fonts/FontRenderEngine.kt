@@ -248,13 +248,13 @@ class FontRenderEngine(private val context: Context) {
         val strokeAllow = if (layer.strokeWidth > 0f) (layer.strokeWidth * scaleRatio).coerceAtMost(24f) else 0f
         val accent = layer.accent
         val accentH = when (accent.mode) {
-            LayerAccentMode.OUTLINE, LayerAccentMode.REVERSE_OUTLINE -> accent.outlineWidth * scaleRatio
+            LayerAccentMode.OUTLINE, LayerAccentMode.REVERSE_OUTLINE -> accent.outlineWidth * scaleRatio * 2f
             LayerAccentMode.BACKGROUND, LayerAccentMode.REVERSE_BACKGROUND -> accent.bgPadding * scaleRatio * 2f
             LayerAccentMode.SHADOW -> accent.shadowDistance * scaleRatio + accent.shadowBlur * scaleRatio
             LayerAccentMode.NONE -> 0f
         }
         val accentV = when (accent.mode) {
-            LayerAccentMode.OUTLINE, LayerAccentMode.REVERSE_OUTLINE -> accent.outlineWidth * scaleRatio
+            LayerAccentMode.OUTLINE, LayerAccentMode.REVERSE_OUTLINE -> accent.outlineWidth * scaleRatio * 2f
             LayerAccentMode.BACKGROUND, LayerAccentMode.REVERSE_BACKGROUND -> accent.bgPadding * scaleRatio * 2f
             LayerAccentMode.SHADOW -> accent.shadowDistance * scaleRatio + accent.shadowBlur * scaleRatio
             LayerAccentMode.NONE -> 0f
@@ -435,16 +435,16 @@ class FontRenderEngine(private val context: Context) {
                 }
                 LayerAccentMode.REVERSE_OUTLINE -> if (!isPureColorEmojiFont) {
                     drawNormalForeground = false
-                    val revPaint = TextPaint(textPaint).apply {
+                    val outPaint = TextPaint(textPaint).apply {
                         style = Paint.Style.STROKE
                         color = accentColorInt
                         alpha = accentAlpha
-                        strokeWidth = (accent.outlineWidth.coerceIn(0.5f, 40f) * scaleRatio).coerceAtLeast(1f)
+                        strokeWidth = (accent.outlineWidth.coerceIn(0.5f, 40f) * scaleRatio * 2f)
                         strokeJoin = Paint.Join.ROUND
                         strokeCap = Paint.Cap.ROUND
                         clearShadowLayer()
                     }
-                    val revText = buildStyledSpannable(
+                    val revStrokeText = buildStyledSpannable(
                         text = layer.text,
                         layerFontId = layer.fontId,
                         layerAlpha = layerAlpha,
@@ -453,7 +453,20 @@ class FontRenderEngine(private val context: Context) {
                         forStrokePass = true
                     )
                     StaticLayout.Builder
-                        .obtain(revText, 0, revText.length, revPaint, layoutWidth)
+                        .obtain(revStrokeText, 0, revStrokeText.length, outPaint, layoutWidth)
+                        .setAlignment(alignment)
+                        .setIncludePad(true)
+                        .build()
+                        .draw(canvas)
+
+                    val revFillPaint = TextPaint(textPaint).apply {
+                        style = Paint.Style.FILL
+                        color = contrastingFillColor(accentColorInt)
+                        alpha = layerAlpha
+                        clearShadowLayer()
+                    }
+                    StaticLayout.Builder
+                        .obtain(styledText, 0, styledText.length, revFillPaint, layoutWidth)
                         .setAlignment(alignment)
                         .setIncludePad(true)
                         .build()
@@ -476,34 +489,95 @@ class FontRenderEngine(private val context: Context) {
                 }
                 LayerAccentMode.REVERSE_BACKGROUND -> {
                     drawNormalForeground = false
-                    val padPx = (accent.bgPadding * scaleRatio).coerceIn(2f, 120f)
+                    val padX = (accent.bgPadding * scaleRatio).coerceIn(2f, 120f)
+                    val padY = (padX * 0.48f).coerceIn(2f, 70f)
                     val cornerPx = (accent.bgCornerRadius * scaleRatio).coerceAtLeast(0f)
-                    val bgLeft = when (layer.align) {
-                        TextAlignOption.LEFT -> -padPx
-                        TextAlignOption.CENTER -> (layoutWidth - textW) / 2f - padPx
-                        TextAlignOption.RIGHT -> (layoutWidth - textW) - padPx
+
+                    val lineRects = mutableListOf<RectF>()
+                    for (i in 0 until staticLayout.lineCount) {
+                        val startIdx = staticLayout.getLineStart(i).coerceIn(0, layer.text.length)
+                        val endIdx = staticLayout.getLineEnd(i).coerceIn(startIdx, layer.text.length)
+                        if (layer.text.substring(startIdx, endIdx).isBlank()) continue
+                        val contentW = staticLayout.getLineMax(i).coerceAtLeast(4f)
+                        val rawL = staticLayout.getLineLeft(i)
+                        val rawR = staticLayout.getLineRight(i)
+                        val (cl, cr) = when (layer.align) {
+                            TextAlignOption.LEFT -> rawL to (rawL + contentW)
+                            TextAlignOption.RIGHT -> (rawR - contentW) to rawR
+                            TextAlignOption.CENTER -> {
+                                val mid = (rawL + rawR) * 0.5f
+                                (mid - contentW * 0.5f) to (mid + contentW * 0.5f)
+                            }
+                        }
+                        val lt = staticLayout.getLineTop(i).toFloat()
+                        val lb = staticLayout.getLineBottom(i).toFloat()
+                        lineRects.add(RectF(cl - padX, lt - padY, cr + padX, lb + padY))
                     }
-                    val bgRect = RectF(bgLeft, -padPx * 0.55f, bgLeft + textW + padPx * 2f, textH + padPx * 0.55f)
-                    val layerBounds = RectF(bgRect.left - 8f, bgRect.top - 8f, bgRect.right + 8f, bgRect.bottom + 8f)
-                    val sc = canvas.saveLayer(layerBounds, null)
+
+                    for (idx in 0 until lineRects.size - 1) {
+                        val cur = lineRects[idx]
+                        val nxt = lineRects[idx + 1]
+                        if (kotlin.math.abs(cur.left - nxt.left) < padX * 0.25f) {
+                            val minL = kotlin.math.min(cur.left, nxt.left)
+                            cur.left = minL
+                            nxt.left = minL
+                        }
+                        if (kotlin.math.abs(cur.right - nxt.right) < padX * 0.25f) {
+                            val maxR = kotlin.math.max(cur.right, nxt.right)
+                            cur.right = maxR
+                            nxt.right = maxR
+                        }
+                        if (nxt.top <= cur.bottom + padY * 1.4f && cur.right > nxt.left && nxt.right > cur.left) {
+                            val midY = (cur.bottom + nxt.top) * 0.5f
+                            cur.bottom = kotlin.math.max(cur.bottom, midY + 1f)
+                            nxt.top = kotlin.math.min(nxt.top, midY - 1f)
+                        }
+                    }
+
+                    val unionPath = android.graphics.Path()
+                    for (rect in lineRects) {
+                        val rectPath = android.graphics.Path().apply {
+                            addRect(rect, android.graphics.Path.Direction.CW)
+                        }
+                        if (unionPath.isEmpty) {
+                            unionPath.set(rectPath)
+                        } else {
+                            unionPath.op(rectPath, android.graphics.Path.Op.UNION)
+                        }
+                    }
+                    if (lineRects.isEmpty()) {
+                        val fallbackLeft = when (layer.align) {
+                            TextAlignOption.LEFT -> -padX
+                            TextAlignOption.CENTER -> (layoutWidth - textW) / 2f - padX
+                            TextAlignOption.RIGHT -> (layoutWidth - textW) - padX
+                        }
+                        unionPath.addRect(
+                            RectF(fallbackLeft, -padY, fallbackLeft + textW + padX * 2f, textH + padY),
+                            android.graphics.Path.Direction.CW
+                        )
+                    }
+
                     val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         color = accentColorInt
                         alpha = accentAlpha
+                        if (cornerPx > 0.5f) {
+                            pathEffect = android.graphics.CornerPathEffect(cornerPx)
+                        }
                     }
-                    canvas.drawRoundRect(bgRect, cornerPx, cornerPx, bgPaint)
-                    val cutPaint = TextPaint(textPaint).apply {
-                        color = android.graphics.Color.BLACK
-                        alpha = 255
-                        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
+                    canvas.drawPath(unionPath, bgPaint)
+
+                    val fgPaint = TextPaint(textPaint).apply {
+                        style = Paint.Style.FILL
+                        color = contrastingFillColor(accentColorInt)
+                        alpha = layerAlpha
                         clearShadowLayer()
                     }
                     StaticLayout.Builder
-                        .obtain(styledText, 0, styledText.length, cutPaint, layoutWidth)
+                        .obtain(styledText, 0, styledText.length, fgPaint, layoutWidth)
                         .setAlignment(alignment)
                         .setIncludePad(true)
                         .build()
                         .draw(canvas)
-                    canvas.restoreToCount(sc)
                 }
                 LayerAccentMode.SHADOW -> {
                     val blurPx = (accent.shadowBlur * scaleRatio).coerceIn(1f, 90f)
@@ -540,6 +614,14 @@ class FontRenderEngine(private val context: Context) {
         rasterCount++
         lastRequestedPx = effectiveFontSizePx.roundToInt()
         lastRenderedPx = effectiveFontSizePx.roundToInt()
+    }
+
+    private fun contrastingFillColor(accentColorInt: Int): Int {
+        val r = android.graphics.Color.red(accentColorInt)
+        val g = android.graphics.Color.green(accentColorInt)
+        val b = android.graphics.Color.blue(accentColorInt)
+        val luma = 0.299 * r + 0.587 * g + 0.114 * b
+        return if (luma >= 128.0) android.graphics.Color.BLACK else android.graphics.Color.WHITE
     }
 
     /**

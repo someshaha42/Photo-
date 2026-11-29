@@ -108,6 +108,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -302,17 +303,21 @@ fun EditorScreen(
         val deviceEnv = rememberDeviceEnvironment(maxWidth.value, maxHeight.value)
         Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = if (isCreatorViewActive) {
+            Color(settings.creatorViewColorArgb.toInt())
+        } else {
+            MaterialTheme.colorScheme.background
+        },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            if (!isCreatorViewActive) {
-                Surface(
-                    color = StudioAzure,
-                    contentColor = Color.White,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .pointerInput(Unit) { detectTapGestures { } }
-                ) {
+            Surface(
+                color = StudioAzure,
+                contentColor = Color.White,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer { alpha = if (isCreatorViewActive) 0f else 1f }
+                    .then(if (!isCreatorViewActive) Modifier.pointerInput(Unit) { detectTapGestures { } } else Modifier)
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -606,7 +611,6 @@ fun EditorScreen(
                 }
             }
         }
-        }
     ) { innerPadding ->
         var rootOriginInRoot by remember { mutableStateOf(Offset.Zero) }
         var canvasRightInRoot by remember { mutableFloatStateOf(0f) }
@@ -645,7 +649,7 @@ fun EditorScreen(
             val spareVerticalDp = (availH - estimatedCanvasH).coerceAtLeast(0.dp)
             val isSpaciousLandscapeCanvas = canvasRatio > 1.15f && spareVerticalDp > 220.dp
             val centerCanvasInSpaciousLandscape = isSpaciousLandscapeCanvas && activeToolDrawer == ToolDrawerTab.NONE
-            val bottomBarReserveDp = if (isClearTypingMode || isCreatorViewActive) 0.dp else 72.dp
+            val bottomBarReserveDp = if (isClearTypingMode) 0.dp else 72.dp
             val maxSafeDrawerHeight = (availH - bottomBarReserveDp - 120.dp).coerceAtLeast(96.dp)
             val dockedPanelHeight = when {
                 isClearTypingMode -> 136.dp
@@ -746,13 +750,14 @@ fun EditorScreen(
                         }
                     )
 
-                    if (!isCreatorViewActive && (canvasZoom != 1f || canvasPan.first != 0f || canvasPan.second != 0f)) {
+                    if (canvasZoom != 1f || canvasPan.first != 0f || canvasPan.second != 0f) {
                         Surface(
                             shape = RoundedCornerShape(999.dp),
                             color = Color.Black.copy(alpha = 0.65f),
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(top = 12.dp, end = 72.dp)
+                                .graphicsLayer { alpha = if (isCreatorViewActive) 0f else 1f }
                                 .clickable { viewModel.resetCanvasViewport() }
                         ) {
                             Text(
@@ -968,9 +973,13 @@ fun EditorScreen(
                         }
                     }
 
-                    // Original-Size Context-Sensitive Bottom Tool Bar
-                    AnimatedVisibility(visible = !isClearTypingMode && !isCreatorViewActive) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
+                    // Original-Size Context-Sensitive Bottom Tool Bar (hidden visually via alpha in Creator View while remaining interactive)
+                    AnimatedVisibility(visible = !isClearTypingMode) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer { alpha = if (isCreatorViewActive) 0f else 1f }
+                        ) {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
 
                             Surface(
@@ -1151,8 +1160,8 @@ fun EditorScreen(
                 }
             }
 
-            // Movable Floating Zoom & Layers Buttons (freely draggable anywhere on screen, beneath active tool panels)
-            if (!isCreatorViewActive) {
+            // Movable Floating Zoom & Layers Buttons (invisible via alpha in Creator Mode, staying clickable/draggable in exact spot)
+            run {
                 val margin10Px = with(density) { 10.dp.toPx() }
                 val gap8Px = with(density) { 8.dp.toPx() }
                 val fallbackBtnPx = with(density) { 52.dp.toPx() }
@@ -1193,6 +1202,7 @@ fun EditorScreen(
                     modifier = Modifier
                         .offset { IntOffset(effectiveZoomPos.x.roundToInt(), effectiveZoomPos.y.roundToInt()) }
                         .onSizeChanged { zoomBtnSize = it }
+                        .graphicsLayer { alpha = if (isCreatorViewActive) 0f else 1f }
                         .pointerInput(availWpx, availHpx) {
                             detectDragGestures(
                                 onDragStart = {
@@ -1223,6 +1233,7 @@ fun EditorScreen(
                     modifier = Modifier
                         .offset { IntOffset(effectiveLayersPos.x.roundToInt(), effectiveLayersPos.y.roundToInt()) }
                         .onSizeChanged { layersBtnSize = it }
+                        .graphicsLayer { alpha = if (isCreatorViewActive) 0f else 1f }
                         .pointerInput(availWpx, availHpx) {
                             detectDragGestures(
                                 onDragStart = {
@@ -1244,40 +1255,6 @@ fun EditorScreen(
                         },
                     onClick = { viewModel.toggleLayersDrawer() }
                 )
-            }
-
-            // Creator View: compact active-tab chip at top-start
-            if (isCreatorViewActive && activeToolDrawer != ToolDrawerTab.NONE) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = StudioAmber.copy(alpha = 0.95f),
-                    contentColor = Color.Black,
-                    shadowElevation = 6.dp,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(12.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { viewModel.closeToolDrawer() }
-                        .minimumInteractiveComponentSize()
-                        .testTag("creator_active_tab_button")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = toolTabIcon(activeToolDrawer),
-                            contentDescription = toolTabLabel(activeToolDrawer),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = toolTabLabel(activeToolDrawer),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
             }
 
             // Floating 1.3-Second Long-Press Hide Tab Prompt
@@ -1353,7 +1330,7 @@ fun EditorScreen(
 
             // Right-Half Vertical Side Layers Drawer (Top-to-bottom on right side)
             AnimatedVisibility(
-                visible = showLayersDrawer && !isCreatorViewActive,
+                visible = showLayersDrawer,
                 enter = slideInHorizontally(animationSpec = tween(motionSpecs.panelEnterMs)) { it },
                 exit = slideOutHorizontally(animationSpec = tween(motionSpecs.panelExitMs)) { it },
                 modifier = Modifier.align(Alignment.CenterEnd)
@@ -1379,7 +1356,7 @@ fun EditorScreen(
 
             // Right-Half Vertical Side My Projects Drawer (Auto-backups current project on switch)
             AnimatedVisibility(
-                visible = showProjectsDrawer && !isCreatorViewActive,
+                visible = showProjectsDrawer,
                 enter = slideInHorizontally(animationSpec = tween(motionSpecs.panelEnterMs)) { it },
                 exit = slideOutHorizontally(animationSpec = tween(motionSpecs.panelExitMs)) { it },
                 modifier = Modifier.align(Alignment.CenterEnd)
@@ -1732,34 +1709,6 @@ private fun tabLabelForId(tabId: String): String = when (tabId) {
     "dock_photo" -> "Photo"
     "dock_text_plus" -> "Text+"
     else -> tabId
-}
-
-private fun toolTabIcon(tab: ToolDrawerTab): ImageVector = when (tab) {
-    ToolDrawerTab.TEXT -> Icons.Rounded.Edit
-    ToolDrawerTab.COLOR -> Icons.Rounded.Palette
-    ToolDrawerTab.FONT -> Icons.Rounded.FontDownload
-    ToolDrawerTab.ROTATE -> Icons.AutoMirrored.Rounded.RotateRight
-    ToolDrawerTab.ADJUST -> Icons.Rounded.Tune
-    ToolDrawerTab.CROP -> Icons.Rounded.Crop
-    ToolDrawerTab.CORNER_PIN -> Icons.Rounded.Transform
-    ToolDrawerTab.FILTER -> Icons.Rounded.AutoAwesome
-    ToolDrawerTab.THREE_D -> Icons.Rounded.ViewInAr
-    ToolDrawerTab.PHOTO -> Icons.Rounded.Image
-    ToolDrawerTab.NONE -> Icons.Rounded.AutoAwesome
-}
-
-private fun toolTabLabel(tab: ToolDrawerTab): String = when (tab) {
-    ToolDrawerTab.TEXT -> "Text"
-    ToolDrawerTab.COLOR -> "Color"
-    ToolDrawerTab.FONT -> "Font"
-    ToolDrawerTab.ROTATE -> "Rotate"
-    ToolDrawerTab.ADJUST -> "Adjust"
-    ToolDrawerTab.CROP -> "Crop"
-    ToolDrawerTab.CORNER_PIN -> "Corner Pin"
-    ToolDrawerTab.FILTER -> "Filter"
-    ToolDrawerTab.THREE_D -> "3D"
-    ToolDrawerTab.PHOTO -> "Photo"
-    ToolDrawerTab.NONE -> ""
 }
 
 @Composable

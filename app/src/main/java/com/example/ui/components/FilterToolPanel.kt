@@ -54,8 +54,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -871,7 +875,7 @@ private fun defaultAccentForMode(mode: LayerAccentMode): LayerAccentStyle {
         )
         LayerAccentMode.REVERSE_OUTLINE -> LayerAccentStyle(
             mode = LayerAccentMode.REVERSE_OUTLINE,
-            outlineWidth = 2.5f,
+            outlineWidth = 4f,
             accentColorArgb = 0xFFFFFFFFL
         )
         LayerAccentMode.BACKGROUND -> LayerAccentStyle(
@@ -945,17 +949,27 @@ private fun AccentPresetCard(
                 }
             }
             LayerAccentMode.REVERSE_OUTLINE -> {
-                Text(
-                    text = "Reverse\nOutline",
-                    fontSize = 14.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White.copy(alpha = 0.92f),
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        drawStyle = Stroke(width = 2.5f, join = StrokeJoin.Round)
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "Reverse\nOutline",
+                        fontSize = 14.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            drawStyle = Stroke(width = 7f, join = StrokeJoin.Round)
+                        )
                     )
-                )
+                    Text(
+                        text = "Reverse\nOutline",
+                        fontSize = 14.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black,
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
             LayerAccentMode.BACKGROUND -> {
                 Box(
@@ -974,20 +988,69 @@ private fun AccentPresetCard(
                 }
             }
             LayerAccentMode.REVERSE_BACKGROUND -> {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color.White)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
+                val textMeasurer = rememberTextMeasurer()
+                val labelStyle = TextStyle(
+                    fontSize = 12.sp,
+                    lineHeight = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF14161A),
+                    textAlign = TextAlign.Center
+                )
+                val topMeasured = remember(textMeasurer) {
+                    textMeasurer.measure("Reverse", style = labelStyle)
+                }
+                val botMeasured = remember(textMeasurer) {
+                    textMeasurer.measure("Background", style = labelStyle)
+                }
+                Box(contentAlignment = Alignment.Center) {
+                    Canvas(
+                        modifier = Modifier
+                            .matchParentSize()
+                    ) {
+                        val cx = size.width * 0.5f
+                        val cy = size.height * 0.5f
+                        val padX = 9.dp.toPx()
+                        val padY = 4.dp.toPx()
+                        val topW = topMeasured.size.width.toFloat()
+                        val topH = topMeasured.size.height.toFloat()
+                        val botW = botMeasured.size.width.toFloat()
+                        val botH = botMeasured.size.height.toFloat()
+                        val totalH = topH + botH
+                        val topY = cy - totalH * 0.5f
+                        val botY = topY + topH
+                        val r1 = android.graphics.RectF(
+                            cx - topW * 0.5f - padX,
+                            topY - padY,
+                            cx + topW * 0.5f + padX,
+                            botY + 2f
+                        )
+                        val r2 = android.graphics.RectF(
+                            cx - botW * 0.5f - padX,
+                            botY - 2f,
+                            cx + botW * 0.5f + padX,
+                            botY + botH + padY
+                        )
+                        val unionPath = android.graphics.Path().apply {
+                            addRect(r1, android.graphics.Path.Direction.CW)
+                            op(
+                                android.graphics.Path().apply {
+                                    addRect(r2, android.graphics.Path.Direction.CW)
+                                },
+                                android.graphics.Path.Op.UNION
+                            )
+                        }
+                        val pillPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                            color = android.graphics.Color.WHITE
+                            pathEffect = android.graphics.CornerPathEffect(7.dp.toPx())
+                        }
+                        drawIntoCanvas { canvas ->
+                            canvas.nativeCanvas.drawPath(unionPath, pillPaint)
+                        }
+                    }
                     Text(
                         text = "Reverse\nBackground",
-                        fontSize = 12.sp,
-                        lineHeight = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF1A1C20),
-                        textAlign = TextAlign.Center
+                        style = labelStyle,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
             }
