@@ -1,4 +1,4 @@
-# PixelForge Studio (Offline Android & Web Studio)
+# PixelForge Studio (Offline Android Studio)
 
 PixelForge is a 100% code-based, standalone, offline photo and text editor inspired by PixelLab. It operates entirely on native Kotlin/Jetpack Compose, Java compatibility fallbacks, and C++ native engines—with **zero runtime AI dependencies, zero generative models, and zero cloud API keys**.
 
@@ -66,6 +66,7 @@ Because this app is 100% standard Android code, you never need any AI tool to up
 │   └── src/
 │       └── main/
 │           ├── AndroidManifest.xml # Multi-device permissions & features
+│           ├── assets/           # Bundled fonts & offline WebView studio
 │           ├── cpp/              # C++ NDK Native Engine (ARM64, ARM32, x86_64, x86)
 │           │   ├── CMakeLists.txt
 │           │   ├── pixelforge_native.h
@@ -74,6 +75,7 @@ Because this app is 100% standard Android code, you never need any AI tool to up
 │           │   ├── MainActivity.kt
 │           │   ├── compat/       # NDK JNI Bridge, Device Classifier & Java Compat
 │           │   ├── data/         # Media storage, Room DB, project persistence
+│           │   ├── fonts/        # Font archive extractor & TrueType parser
 │           │   ├── model/        # Text & Image layer models
 │           │   └── ui/           # Jetpack Compose screens, panels, and theme
 │           └── res/              # Drawables, strings, icons, and XML configs
@@ -82,12 +84,6 @@ Because this app is 100% standard Android code, you never need any AI tool to up
 │   ├── libs.versions.toml        # Gradle Version Catalog (Dependencies & Versions)
 │   └── wrapper/
 │       └── gradle-wrapper.properties
-│
-├── src/                          # Standalone Web Companion (HTML5/React/TypeScript)
-│   ├── components/               # Modular UI panels & dialogs
-│   ├── services/                 # Canvas engine, touch gesture & audio service
-│   ├── styles/                   # CSS styling & tokens
-│   └── assets/                   # Standalone PNG icons, images, audio & animations
 │
 ├── build.gradle.kts              # Root Project Gradle configuration
 ├── settings.gradle.kts           # Root Gradle settings (includes :app)
