@@ -196,6 +196,9 @@ class FontRenderEngine(private val context: Context) {
             this.textSkewX = if (layer.isItalic) -0.22f else 0f
             this.textSize = effectiveFontSizePx.coerceAtLeast(8f)
             this.letterSpacing = layer.letterSpacing
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                this.wordSpacing = layer.wordSpacing
+            }
             if (effectiveFontSizePx > 96f) {
                 // Disable pixel-grid hinting at large sizes so vector outlines stay geometrically pure
                 this.hinting = Paint.HINTING_OFF
@@ -242,6 +245,7 @@ class FontRenderEngine(private val context: Context) {
         val layout = StaticLayout.Builder
             .obtain(styled, 0, styled.length, paint, layoutWidth)
             .setAlignment(alignment)
+            .setLineSpacing(0f, layer.lineSpacingMultiplier)
             .setIncludePad(false)
             .build()
         val lineMaxW = (0 until layout.lineCount).maxOfOrNull { layout.getLineWidth(it) } ?: 20f
@@ -309,6 +313,7 @@ class FontRenderEngine(private val context: Context) {
         val staticLayout = StaticLayout.Builder
             .obtain(styledText, 0, styledText.length, textPaint, layoutWidth)
             .setAlignment(alignment)
+            .setLineSpacing(0f, layer.lineSpacingMultiplier)
             .setIncludePad(true)
             .build()
 

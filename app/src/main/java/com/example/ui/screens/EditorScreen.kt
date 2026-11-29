@@ -56,6 +56,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.FontDownload
+import androidx.compose.material.icons.rounded.FormatLineSpacing
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Lock
@@ -66,6 +67,7 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material.icons.rounded.Transform
@@ -898,6 +900,24 @@ fun EditorScreen(
                                             )
                                         }
                                         ToolDrawerTab.PHOTO -> Unit
+                                        ToolDrawerTab.SPACING -> {
+                                            SpacingToolPanel(
+                                                selectedTextLayer = selectedTextLayer,
+                                                draftStyle = draftTextStyle,
+                                                onUpdateTextLayer = { viewModel.updateSelectedTextLayer(it) },
+                                                onUpdateTextLayerTransient = { viewModel.updateSelectedTextLayerTransient(it) },
+                                                onEndTransaction = { viewModel.endTransformTransaction() }
+                                            )
+                                        }
+                                        ToolDrawerTab.LINE_SPACING -> {
+                                            LineSpacingToolPanel(
+                                                selectedTextLayer = selectedTextLayer,
+                                                draftStyle = draftTextStyle,
+                                                onUpdateTextLayer = { viewModel.updateSelectedTextLayer(it) },
+                                                onUpdateTextLayerTransient = { viewModel.updateSelectedTextLayerTransient(it) },
+                                                onEndTransaction = { viewModel.endTransformTransaction() }
+                                            )
+                                        }
                                         ToolDrawerTab.TEXT -> {
                                             TextToolPanel(
                                                 selectedTextLayer = selectedTextLayer,
@@ -1010,12 +1030,20 @@ fun EditorScreen(
                                             onClick = { viewModel.openToolDrawer(ToolDrawerTab.COLOR) }
                                         ),
                                         DockToolSpec(
-                                            id = "dock_font",
-                                            icon = Icons.Rounded.FontDownload,
-                                            label = "Font",
-                                            selected = activeToolDrawer == ToolDrawerTab.FONT,
-                                            tag = "bottom_tool_font",
-                                            onClick = { viewModel.openToolDrawer(ToolDrawerTab.FONT) }
+                                            id = "dock_spacing",
+                                            icon = Icons.Rounded.SwapHoriz,
+                                            label = "Spacing",
+                                            selected = activeToolDrawer == ToolDrawerTab.SPACING,
+                                            tag = "bottom_tool_spacing",
+                                            onClick = { viewModel.openToolDrawer(ToolDrawerTab.SPACING) }
+                                        ),
+                                        DockToolSpec(
+                                            id = "dock_line_spacing",
+                                            icon = Icons.Rounded.FormatLineSpacing,
+                                            label = "Line Space",
+                                            selected = activeToolDrawer == ToolDrawerTab.LINE_SPACING,
+                                            tag = "bottom_tool_line_spacing",
+                                            onClick = { viewModel.openToolDrawer(ToolDrawerTab.LINE_SPACING) }
                                         ),
                                         DockToolSpec(
                                             id = "dock_rotate",

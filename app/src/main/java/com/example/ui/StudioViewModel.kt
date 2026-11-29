@@ -71,6 +71,8 @@ enum class ToolDrawerTab(val label: String) {
     FONT("Font"),
     PHOTO("Photo"),
     TEXT("Text"),
+    SPACING("Spacing"),
+    LINE_SPACING("Line Spacing"),
     ADJUST("Adjust"),
     ROTATE("Rotate"),
     CORNER_PIN("Corner Pin"),

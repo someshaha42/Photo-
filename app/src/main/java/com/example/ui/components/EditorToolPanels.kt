@@ -2358,4 +2358,219 @@ fun SaveExportDialog(
     )
 }
 
+enum class SpacingSubMode {
+    LETTER,
+    WORD
+}
+
+@Composable
+fun SpacingToolPanel(
+    selectedTextLayer: TextLayer?,
+    draftStyle: TextLayer,
+    onUpdateTextLayer: ((TextLayer) -> TextLayer) -> Unit,
+    onUpdateTextLayerTransient: ((TextLayer) -> TextLayer) -> Unit,
+    onEndTransaction: () -> Unit
+) {
+    val activeStyle = selectedTextLayer ?: draftStyle
+    var spacingMode by remember { mutableStateOf(SpacingSubMode.LETTER) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FilterChip(
+                selected = spacingMode == SpacingSubMode.LETTER,
+                onClick = { spacingMode = SpacingSubMode.LETTER },
+                label = { Text("Letter Spacing") },
+                modifier = Modifier.testTag("spacing_mode_letter_chip")
+            )
+            FilterChip(
+                selected = spacingMode == SpacingSubMode.WORD,
+                onClick = { spacingMode = SpacingSubMode.WORD },
+                label = { Text("Word Spacing") },
+                modifier = Modifier.testTag("spacing_mode_word_chip")
+            )
+        }
+
+        when (spacingMode) {
+            SpacingSubMode.LETTER -> {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Letter Spacing", style = MaterialTheme.typography.bodySmall)
+                        Text(String.format(java.util.Locale.US, "%.2f", activeStyle.letterSpacing), style = MaterialTheme.typography.bodySmall)
+                    }
+                    Slider(
+                        value = activeStyle.letterSpacing,
+                        onValueChange = { newVal ->
+                            onUpdateTextLayerTransient { it.copy(letterSpacing = newVal) }
+                        },
+                        onValueChangeFinished = onEndTransaction,
+                        valueRange = -0.5f..2.0f,
+                        modifier = Modifier.testTag("letter_spacing_slider")
+                    )
+                }
+            }
+            SpacingSubMode.WORD -> {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Word Spacing", style = MaterialTheme.typography.bodySmall)
+                        Text(String.format(java.util.Locale.US, "%.1f", activeStyle.wordSpacing), style = MaterialTheme.typography.bodySmall)
+                    }
+                    Slider(
+                        value = activeStyle.wordSpacing,
+                        onValueChange = { newVal ->
+                            onUpdateTextLayerTransient { it.copy(wordSpacing = newVal) }
+                        },
+                        onValueChangeFinished = onEndTransaction,
+                        valueRange = -10f..50f,
+                        modifier = Modifier.testTag("word_spacing_slider")
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LineSpacingToolPanel(
+    selectedTextLayer: TextLayer?,
+    draftStyle: TextLayer,
+    onUpdateTextLayer: ((TextLayer) -> TextLayer) -> Unit,
+    onUpdateTextLayerTransient: ((TextLayer) -> TextLayer) -> Unit,
+    onEndTransaction: () -> Unit
+) {
+    val activeStyle = selectedTextLayer ?: draftStyle
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("Line Spacing (Height)", style = MaterialTheme.typography.bodySmall)
+            Text(String.format(java.util.Locale.US, "%.2f", activeStyle.lineSpacingMultiplier), style = MaterialTheme.typography.bodySmall)
+        }
+        Slider(
+            value = activeStyle.lineSpacingMultiplier,
+            onValueChange = { newVal ->
+                onUpdateTextLayerTransient { it.copy(lineSpacingMultiplier = newVal) }
+            },
+            onValueChangeFinished = onEndTransaction,
+            valueRange = 0.8f..3.0f,
+            modifier = Modifier.testTag("line_spacing_slider")
+        )
+    }
+}
+
+@Composable
+fun RotateTransformPanel(
+    selectedLayer: EditorLayer?,
+    onRotateBy: (Float) -> Unit,
+    onSetRotation: (Float) -> Unit,
+    onSetScale: (Float) -> Unit,
+    onMoveOrder: (Int) -> Unit,
+    onDuplicate: () -> Unit,
+    onEndTransaction: () -> Unit
+) {
+    val rotation = selectedLayer?.rotationDeg ?: 0f
+    val scale = selectedLayer?.scale ?: 1f
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Rotate & Transform", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconButton(onClick = onDuplicate, modifier = Modifier.testTag("rotate_panel_duplicate_button")) {
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Duplicate Layer")
+                }
+            }
+        }
+
+        // Rotation Slider
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Rotation (°)", style = MaterialTheme.typography.bodySmall)
+                Text(String.format(java.util.Locale.US, "%.1f°", rotation), style = MaterialTheme.typography.bodySmall)
+            }
+            Slider(
+                value = rotation,
+                onValueChange = { newVal ->
+                    onSetRotation(newVal)
+                },
+                onValueChangeFinished = onEndTransaction,
+                valueRange = -180f..180f,
+                modifier = Modifier.testTag("rotate_slider")
+            )
+        }
+
+        // Scale Slider
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Scale", style = MaterialTheme.typography.bodySmall)
+                Text(String.format(java.util.Locale.US, "%.2fx", scale), style = MaterialTheme.typography.bodySmall)
+            }
+            Slider(
+                value = scale,
+                onValueChange = { newVal ->
+                    onSetScale(newVal)
+                },
+                onValueChangeFinished = onEndTransaction,
+                valueRange = 0.1f..5f,
+                modifier = Modifier.testTag("scale_slider")
+            )
+        }
+
+        // Quick rotate buttons
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            OutlinedButton(onClick = { onRotateBy(-90f); onEndTransaction() }) {
+                Text("-90°")
+            }
+            OutlinedButton(onClick = { onRotateBy(-15f); onEndTransaction() }) {
+                Text("-15°")
+            }
+            OutlinedButton(onClick = { onRotateBy(15f); onEndTransaction() }) {
+                Text("+15°")
+            }
+            OutlinedButton(onClick = { onRotateBy(90f); onEndTransaction() }) {
+                Text("+90°")
+            }
+        }
+    }
+}
+
+
 

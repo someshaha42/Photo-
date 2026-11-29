@@ -322,7 +322,8 @@ data class LayerEffectStyle(
     val glowColorArgb: Long = 0xFFFDFF57L,
     val glowSpread: Float = 26f,
     val glowSize: Float = 20f,
-    val accent: LayerAccentStyle = LayerAccentStyle()
+    val accent: LayerAccentStyle = LayerAccentStyle(),
+    val preset: TextStylePreset = TextStylePreset.NONE
 ) {
     fun hasEffects(): Boolean = strokeWidth > 0.01f || glowEnabled || accent.isEnabled()
 }
@@ -340,10 +341,104 @@ data class LayerFillStyle(
 }
 
 @Serializable
+enum class TextStylePreset(val label: String) {
+    NONE("None"),
+    GLOW("Glow"),
+    DREAMY("Dreamy"),
+    AURA("Aura"),
+    RADIATE("Radiate"),
+    BLAZE("Blaze"),
+    NEON("Neon"),
+    DIGITAL("Digital"),
+    HALO("Halo"),
+    SPARKLE("Sparkle"),
+    TWINKLE("Twinkle"),
+    ARCH("Arch"),
+    WAVE("Wave"),
+    WHIRL("Whirl"),
+    FISHEYE("Fisheye"),
+    BLOCK_OFFSET("Block Offset"),
+    OFFSET_3D("3D Offset"),
+    KNOCKOUT_3D("3D Knockout"),
+    CHROMATIC("Chromatic"),
+    TV_GLITCH("TV Glitch"),
+    BLACK_OFFSET("Black Offset"),
+    HARD_SHADOW("Hard Shadow"),
+    SOFT_SHADOW("Soft Shadow"),
+    COLOR_OFFSET("Color Offset"),
+    LIGHTSPEED("Lightspeed"),
+    ANGLE("Angle"),
+    TILT("Tilt"),
+    TRANSPARENT("Transparent"),
+    KNOCKOUT("Knockout"),
+    RETRO("Retro"),
+    TOON("Toon"),
+    VARSITY("Varsity"),
+    DOODLE("Doodle"),
+    BOLD_BLEED("Bold Bleed"),
+    CHROME("Chrome"),
+    CLASSIC_CHROM("Classic Chrome"),
+    LIQUID_METAL("Liquid Metal"),
+    CANDY_CHROME("Candy Chrome"),
+    BALLOON("Balloon"),
+    BEVEL("Bevel"),
+    GLASS("Glass"),
+    PLASTIC("Plastic"),
+    ENGRAVED("Engraved"),
+    RAINBOW("Rainbow"),
+    GRADIENT("Gradient"),
+    PINCH("Pinch"),
+    CUBE("Cube"),
+    STOP_MOTION("Stop Motion"),
+    ART_PROJECT("Art Project"),
+    CRT_SCREEN("CRT Screen"),
+    RETRO_SCREEN("Retro Screen"),
+    BLUR("Blur"),
+    FUZZY("Fuzzy"),
+    REFRACT("Refract"),
+    HALFTONE("Halftone"),
+    MARBLED("Marbled"),
+    STATIC("Static"),
+    PIXEL("Pixel"),
+    CRINKLE("Crinkle"),
+    DISTORTED("Distorted"),
+    HEARTTHROB("Heartthrob"),
+    SHIMMER("Shimmer"),
+    FILM_SCHOOL("Film School"),
+    GIDDY("Giddy");
+
+    val id: String get() = name.lowercase()
+
+    companion object {
+        fun fromId(id: String): TextStylePreset? {
+            return entries.find { it.name.lowercase() == id.lowercase() }
+        }
+    }
+}
+
+@Serializable
+enum class BackgroundMode(val label: String) {
+    TRANSPARENT("Transparent"),
+    COLOR("Color"),
+    GRADIENT("Gradient"),
+    IMAGE("Image")
+}
+
+@Serializable
 data class BackgroundConfig(
+    val mode: BackgroundMode = BackgroundMode.TRANSPARENT,
+    val imageUriString: String? = null,
+    val solidColorArgb: Long = 0xFFFFFFFF,
+    val gradientStartArgb: Long = 0xFFFFFFFF,
+    val gradientEndArgb: Long = 0xFF000000,
+    val gradientAngleDeg: Float = 0f,
     val checkerboardPreviewEnabled: Boolean = true,
     val checkerboardOpacity: Float = 1f
 )
+
+val EditorLayer.flipH: Boolean get() = flipHorizontal
+val EditorLayer.flipV: Boolean get() = false
+
 
 @Serializable
 enum class TextAlignOption(val label: String) {
@@ -496,6 +591,8 @@ data class TextLayer(
     val glowSpread: Float = 26f,
     val glowSize: Float = 20f,
     val letterSpacing: Float = 0f,
+    val wordSpacing: Float = 0f,
+    val lineSpacingMultiplier: Float = 1.0f,
     val align: TextAlignOption = TextAlignOption.CENTER,
     val isBold: Boolean = false,
     val isItalic: Boolean = false,
