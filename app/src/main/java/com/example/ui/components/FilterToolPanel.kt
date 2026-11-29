@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,20 +12,28 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Colorize
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Tune
@@ -41,6 +50,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,18 +67,22 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.fonts.PresetStyleRenderer
 import com.example.model.EditorLayer
 import com.example.model.LayerAccentMode
 import com.example.model.LayerAccentStyle
 import com.example.model.LayerBlendMode
 import com.example.model.LayerEffectStyle
 import com.example.model.TextLayer
+import com.example.model.TextStylePreset
 import com.example.ui.EyedropperTarget
 import com.example.ui.theme.StudioAmber
 import com.example.ui.theme.StudioAzure
@@ -80,7 +94,14 @@ private enum class FilterSubTab(val label: String) {
     BLEND("Blend"),
     GLOW("Glow"),
     FILL("Fill"),
-    ACCENT("Accent")
+    ACCENT("Accent"),
+    PRESET("Preset")
+}
+
+private enum class PresetCollectionTab {
+    FAVORITES,
+    RECENT,
+    ALL
 }
 
 private enum class FilterPaletteTarget {
@@ -94,6 +115,8 @@ private enum class FilterPaletteTarget {
 fun FilterToolPanel(
     selectedLayer: EditorLayer?,
     isEditingFillMedia: Boolean,
+    favoritePresetIds: Set<String> = emptySet(),
+    recentPresetIds: List<String> = emptyList(),
     onSetBlendMode: (LayerBlendMode) -> Unit,
     onUpdateEffectStyleTransient: ((LayerEffectStyle) -> LayerEffectStyle) -> Unit,
     onSetOpacityTransient: (Float) -> Unit,
@@ -101,16 +124,24 @@ fun FilterToolPanel(
     onPickFillMedia: () -> Unit,
     onSetEditingFillMedia: (Boolean) -> Unit,
     onClearFillMedia: () -> Unit,
+    onSelectPreset: (TextStylePreset) -> Unit = {},
+    onToggleFavoritePreset: (String) -> Unit = {},
+    onPresetTabActiveChange: (Boolean) -> Unit = {},
     onLaunchEyedropper: (EyedropperTarget) -> Unit = {},
     onEndTransaction: () -> Unit
 ) {
     var activeTab by remember { mutableStateOf(FilterSubTab.BLEND) }
+    var activePresetCollection by remember { mutableStateOf(PresetCollectionTab.ALL) }
     var activePaletteTarget by remember { mutableStateOf<FilterPaletteTarget?>(null) }
     var isEditingAccent by remember(selectedLayer?.id) { mutableStateOf(false) }
 
+    LaunchedEffect(activeTab) {
+        onPresetTabActiveChange(activeTab == FilterSubTab.PRESET)
+    }
+
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -124,7 +155,7 @@ fun FilterToolPanel(
             return
         }
 
-        // Sub-tabs: Blend | Glow | Fill | Accent
+        // Sub-tabs: Blend | Glow | Fill | Accent | Preset
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -150,6 +181,28 @@ fun FilterToolPanel(
             }
         }
 
+        if (activeTab == FilterSubTab.PRESET) {
+            PresetToolContent(
+                selectedPreset = selectedLayer.effectStyle.preset,
+                collectionTab = activePresetCollection,
+                favoritePresetIds = favoritePresetIds,
+                recentPresetIds = recentPresetIds,
+                onSelectCollectionTab = { activePresetCollection = it },
+                onSelectPreset = onSelectPreset,
+                onToggleFavoritePreset = onToggleFavoritePreset,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            )
+        } else {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
         when (activeTab) {
             FilterSubTab.BLEND -> {
                 Row(
@@ -813,6 +866,9 @@ fun FilterToolPanel(
                     }
                 }
             }
+            FilterSubTab.PRESET -> Unit
+        }
+            }
         }
     }
 
@@ -1197,3 +1253,272 @@ private fun FilterPaletteButton(
         )
     }
 }
+
+@Composable
+private fun PresetToolContent(
+    selectedPreset: TextStylePreset,
+    collectionTab: PresetCollectionTab,
+    favoritePresetIds: Set<String>,
+    recentPresetIds: List<String>,
+    onSelectCollectionTab: (PresetCollectionTab) -> Unit,
+    onSelectPreset: (TextStylePreset) -> Unit,
+    onToggleFavoritePreset: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val displayedPresets = remember(collectionTab, favoritePresetIds, recentPresetIds) {
+        when (collectionTab) {
+            PresetCollectionTab.ALL -> TextStylePreset.entries
+            PresetCollectionTab.FAVORITES -> TextStylePreset.entries.filter {
+                it != TextStylePreset.NONE && it.id in favoritePresetIds
+            }
+            PresetCollectionTab.RECENT -> recentPresetIds.mapNotNull { id ->
+                TextStylePreset.fromId(id)?.takeIf { it != TextStylePreset.NONE }
+            }
+        }
+    }
+    val previewTypeface = remember { Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) }
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // Sub-tab bar matching reference: [Bookmark] [Recent] [All] ---- [Save active bookmark]
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PresetSubTabItem(
+                    selected = collectionTab == PresetCollectionTab.FAVORITES,
+                    tag = "preset_subtab_favorites",
+                    onClick = { onSelectCollectionTab(PresetCollectionTab.FAVORITES) }
+                ) {
+                    Icon(
+                        imageVector = if (collectionTab == PresetCollectionTab.FAVORITES) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                        contentDescription = "Favorites",
+                        tint = if (collectionTab == PresetCollectionTab.FAVORITES) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                PresetSubTabItem(
+                    selected = collectionTab == PresetCollectionTab.RECENT,
+                    tag = "preset_subtab_recent",
+                    onClick = { onSelectCollectionTab(PresetCollectionTab.RECENT) }
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.History,
+                        contentDescription = "Recent",
+                        tint = if (collectionTab == PresetCollectionTab.RECENT) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                PresetSubTabItem(
+                    selected = collectionTab == PresetCollectionTab.ALL,
+                    tag = "preset_subtab_all",
+                    onClick = { onSelectCollectionTab(PresetCollectionTab.ALL) }
+                ) {
+                    Text(
+                        text = "All",
+                        fontSize = 14.sp,
+                        fontWeight = if (collectionTab == PresetCollectionTab.ALL) FontWeight.Bold else FontWeight.Medium,
+                        color = if (collectionTab == PresetCollectionTab.ALL) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            if (selectedPreset != TextStylePreset.NONE) {
+                val isSaved = selectedPreset.id in favoritePresetIds
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            if (isSaved) StudioAmber.copy(alpha = 0.18f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = if (isSaved) StudioAmber else Color.White.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                        .clickable { onToggleFavoritePreset(selectedPreset.id) }
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                        .testTag("preset_save_active_button"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                        contentDescription = if (isSaved) "Saved Preset" else "Save Preset",
+                        tint = if (isSaved) StudioAmber else Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = if (isSaved) "Saved" else "Save",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isSaved) StudioAmber else Color.White
+                    )
+                }
+            }
+        }
+
+        if (displayedPresets.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag("preset_empty_state"),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(16.dp)
+                ) {
+                    Icon(
+                        imageVector = if (collectionTab == PresetCollectionTab.FAVORITES) Icons.Rounded.BookmarkBorder else Icons.Rounded.History,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Text(
+                        text = if (collectionTab == PresetCollectionTab.FAVORITES) {
+                            "No saved favorite styles yet"
+                        } else {
+                            "No recently used styles yet"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag("preset_grid"),
+                contentPadding = PaddingValues(bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(displayedPresets, key = { it.id }) { preset ->
+                    PresetStyleGridCard(
+                        preset = preset,
+                        selected = selectedPreset == preset,
+                        isFavorite = preset.id in favoritePresetIds,
+                        typeface = previewTypeface,
+                        onClick = { onSelectPreset(preset) },
+                        onToggleFavorite = { onToggleFavoritePreset(preset.id) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PresetSubTabItem(
+    selected: Boolean,
+    tag: String,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .testTag(tag),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        content()
+        Box(
+            modifier = Modifier
+                .width(24.dp)
+                .height(2.5.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(if (selected) Color.White else Color.Transparent)
+        )
+    }
+}
+
+@Composable
+private fun PresetStyleGridCard(
+    preset: TextStylePreset,
+    selected: Boolean,
+    isFavorite: Boolean,
+    typeface: Typeface,
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit
+) {
+    val cardBg = Color(0xFF23252A)
+    val borderColor = if (selected) Color.White else Color.White.copy(alpha = 0.06f)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(64.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(cardBg)
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = borderColor,
+                shape = RoundedCornerShape(12.dp)
+            )
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = preset.label }
+            .testTag("preset_card_${preset.id}")
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+        ) {
+            drawIntoCanvas { canvas ->
+                PresetStyleRenderer.drawPresetCardPreview(
+                    canvas = canvas.nativeCanvas,
+                    width = size.width,
+                    height = size.height,
+                    preset = preset,
+                    baseTypeface = typeface
+                )
+            }
+        }
+
+        if (preset != TextStylePreset.NONE) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(4.dp)
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isFavorite) StudioAmber.copy(alpha = 0.22f)
+                        else Color.Black.copy(alpha = 0.30f)
+                    )
+                    .clickable(onClick = onToggleFavorite)
+                    .testTag("preset_bookmark_${preset.id}"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isFavorite) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                    contentDescription = if (isFavorite) "Remove ${preset.label} favorite" else "Save ${preset.label} favorite",
+                    tint = if (isFavorite) StudioAmber else Color.White.copy(alpha = 0.65f),
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+    }
+}
+

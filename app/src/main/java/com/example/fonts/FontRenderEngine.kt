@@ -20,6 +20,7 @@ import com.example.model.EmojiSourceMode
 import com.example.model.LayerAccentMode
 import com.example.model.TextAlignOption
 import com.example.model.TextLayer
+import com.example.model.TextStylePreset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -259,8 +260,9 @@ class FontRenderEngine(private val context: Context) {
             LayerAccentMode.SHADOW -> accent.shadowDistance * scaleRatio + accent.shadowBlur * scaleRatio
             LayerAccentMode.NONE -> 0f
         }
-        val padH = (if (layer.bgPillEnabled) effectiveFontSizePx * 0.55f else effectiveFontSizePx * 0.12f) + strokeAllow + accentH
-        val padV = (if (layer.bgPillEnabled) effectiveFontSizePx * 0.35f else effectiveFontSizePx * 0.08f) + strokeAllow + accentV
+        val presetPad = PresetStyleRenderer.measureExtraPadPx(layer.preset, scaleRatio)
+        val padH = (if (layer.bgPillEnabled) effectiveFontSizePx * 0.55f else effectiveFontSizePx * 0.12f) + strokeAllow + accentH + presetPad
+        val padV = (if (layer.bgPillEnabled) effectiveFontSizePx * 0.35f else effectiveFontSizePx * 0.08f) + strokeAllow + accentV + presetPad
         val measuredW = if (clampedExactW != null) {
             maxOf(clampedExactW, lineMaxW + padH * 0.5f).coerceIn(24f, maxWidthPx.coerceAtLeast(24f))
         } else {
@@ -604,7 +606,21 @@ class FontRenderEngine(private val context: Context) {
         }
 
         if (drawNormalForeground) {
-            staticLayout.draw(canvas)
+            if (layer.preset != TextStylePreset.NONE && !isPureColorEmojiFont) {
+                PresetStyleRenderer.drawStyledText(
+                    canvas = canvas,
+                    rawText = layer.text,
+                    styledText = styledText,
+                    basePaint = textPaint,
+                    layoutWidth = layoutWidth,
+                    alignment = alignment,
+                    fontSizePx = effectiveFontSizePx,
+                    layerAlpha = layerAlpha,
+                    preset = layer.preset
+                )
+            } else {
+                staticLayout.draw(canvas)
+            }
         }
         canvas.restore()
 

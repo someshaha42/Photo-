@@ -38,6 +38,7 @@ import com.example.model.PuppetPinPoint
 import com.example.model.TextCaseMode
 import com.example.model.TextCaseTransformer
 import com.example.model.TextLayer
+import com.example.model.TextStylePreset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -123,6 +124,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private val _hiddenTabIdsOverride = MutableStateFlow<Set<String>?>(null)
     private val _creatorViewEnabledOverride = MutableStateFlow<Boolean?>(null)
     private val _creatorViewColorOverride = MutableStateFlow<Long?>(null)
+    private val _favoritePresetIdsOverride = MutableStateFlow<Set<String>?>(null)
+    private val _recentPresetIdsOverride = MutableStateFlow<List<String>?>(null)
 
     val settings: StateFlow<AppSettings> = combine(
         settingsRepository.settingsFlow,
@@ -134,14 +137,17 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             _creatorViewColorOverride
         ) { p, t, h, ce, cc ->
             SettingsOverrides(p, t, h, ce, cc)
-        }
-    ) { repoSettings, o ->
+        },
+        combine(_favoritePresetIdsOverride, _recentPresetIdsOverride) { fav, rec -> fav to rec }
+    ) { repoSettings, o, presetOverrides ->
         repoSettings.copy(
             previewWindowEnabled = o.preview ?: repoSettings.previewWindowEnabled,
             tabHideFeatureEnabled = o.tabHide ?: repoSettings.tabHideFeatureEnabled,
             hiddenTabIds = o.hiddenTabs ?: repoSettings.hiddenTabIds,
             creatorViewEnabled = o.creatorEnabled ?: repoSettings.creatorViewEnabled,
-            creatorViewColorArgb = o.creatorColor ?: repoSettings.creatorViewColorArgb
+            creatorViewColorArgb = o.creatorColor ?: repoSettings.creatorViewColorArgb,
+            favoritePresetIds = presetOverrides.first ?: repoSettings.favoritePresetIds,
+            recentPresetIds = presetOverrides.second ?: repoSettings.recentPresetIds
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettings())
 
@@ -1649,6 +1655,39 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 )
             }
+        }
+    }
+
+    fun selectLayerPreset(preset: TextStylePreset) {
+        val selId = _document.value.selectedLayerId ?: return
+        commitChange { doc ->
+            doc.copy(
+                layers = mapLayerRecursive(doc.layers, selId) { layer ->
+                    layer.withFilterStyle(
+                        effectStyle = layer.effectStyle.copy(preset = preset)
+                    )
+                }
+            )
+        }
+        if (preset != TextStylePreset.NONE) {
+            val baseRecent = _recentPresetIdsOverride.value ?: settings.value.recentPresetIds
+            val nextRecent = (listOf(preset.id) + baseRecent.filter { it != preset.id }).take(24)
+            _recentPresetIdsOverride.value = nextRecent
+            viewModelScope.launch {
+                settingsRepository.recordRecentPreset(preset.id)
+            }
+        }
+    }
+
+    fun toggleFavoritePreset(presetId: String) {
+        if (presetId.isBlank() || presetId == TextStylePreset.NONE.id) return
+        val baseFav = (_favoritePresetIdsOverride.value ?: settings.value.favoritePresetIds).toMutableSet()
+        if (!baseFav.add(presetId)) {
+            baseFav.remove(presetId)
+        }
+        _favoritePresetIdsOverride.value = baseFav
+        viewModelScope.launch {
+            settingsRepository.toggleFavoritePreset(presetId)
         }
     }
 

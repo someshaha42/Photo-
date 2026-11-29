@@ -315,6 +315,79 @@ data class LayerAccentStyle(
 }
 
 @Serializable
+enum class TextStylePreset(val id: String, val label: String) {
+    NONE("none", "None"),
+    HARD_SHADOW("hard_shadow", "Hard Shadow"),
+    FISHEYE("fisheye", "Fisheye"),
+    BLOCK_OFFSET("block_offset", "Block Offset"),
+    SOFT_SHADOW("soft_shadow", "Soft Shadow"),
+    SPARKLE("sparkle", "Sparkle"),
+    ARCH("arch", "Arch"),
+    NEON("neon", "Neon"),
+    TRANSPARENT("transparent", "Transparent"),
+    DIGITAL("digital", "Digital"),
+    COLOR_OFFSET("color_offset", "Color Offset"),
+    AURA("aura", "Aura"),
+    RADIATE("radiate", "Radiate"),
+    ANGLE("angle", "Angle"),
+    HALO("halo", "Halo"),
+    HEARTTHROB("heartthrob", "Heartthrob"),
+    TV_GLITCH("tv_glitch", "TV Glitch"),
+    CRT_SCREEN("crt_screen", "CRT Screen"),
+    BALLOON("balloon", "Balloon"),
+    CANDY_CHROME("candy_chrome", "Candy Chrome"),
+    LIGHTSPEED("lightspeed", "Lightspeed"),
+    BOLD_BLEED("bold_bleed", "Bold Bleed"),
+    FUZZY("fuzzy", "Fuzzy"),
+    REFRACT("refract", "Refract"),
+    RETRO_SCREEN("retro_screen", "Retro Screen"),
+    RETRO("retro", "Retro"),
+    TOON("toon", "Toon"),
+    STATIC("static", "Static"),
+    CRINKLE("crinkle", "Crinkle"),
+    DISTORTED("distorted", "Distorted"),
+    MARBLED("marbled", "Marbled"),
+    WHIRL("whirl", "Whirl"),
+    GRADIENT("gradient", "Gradient"),
+    STOP_MOTION("stop_motion", "Stop Motion"),
+    BLUR("blur", "Blur"),
+    WAVE("wave", "Wave"),
+    GIDDY("giddy", "Giddy"),
+    HALFTONE("halftone", "Halftone"),
+    PIXEL("pixel", "Pixel"),
+    PLASTIC("plastic", "Plastic"),
+    ART_PROJECT("art_project", "Art Project"),
+    RAINBOW("rainbow", "Rainbow"),
+    CUBE("cube", "Cube"),
+    ENGRAVED("engraved", "Engraved"),
+    BLAZE("blaze", "Blaze"),
+    BEVEL("bevel", "Bevel"),
+    CHROME("chrome", "Chrome"),
+    GLASS("glass", "Glass"),
+    LIQUID_METAL("liquid_metal", "Liquid Metal"),
+    CLASSIC_CHROM("classic_chrom", "Classic Chrom"),
+    CHROMATIC("chromatic", "Chromatic"),
+    KNOCKOUT_3D("3d_knockout", "3D Knockout"),
+    FILM_SCHOOL("film_school", "Film School"),
+    DOODLE("doodle", "Doodle"),
+    KNOCKOUT("knockout", "Knockout"),
+    PINCH("pinch", "Pinch"),
+    SHIMMER("shimmer", "Shimmer"),
+    GLOW("glow", "Glow"),
+    BLACK_OFFSET("black_offset", "Black Offset"),
+    TILT("tilt", "Tilt"),
+    VARSITY("varsity", "Varsity"),
+    OFFSET_3D("3d_offset", "3D Offset"),
+    TWINKLE("twinkle", "Twinkle"),
+    DREAMY("dreamy", "Dreamy");
+
+    companion object {
+        fun fromId(id: String?): TextStylePreset? =
+            if (id.isNullOrBlank()) null else entries.firstOrNull { it.id == id }
+    }
+}
+
+@Serializable
 data class LayerEffectStyle(
     val strokeColorArgb: Long = 0xFFFFFFFFL,
     val strokeWidth: Float = 0f,
@@ -322,9 +395,11 @@ data class LayerEffectStyle(
     val glowColorArgb: Long = 0xFFFDFF57L,
     val glowSpread: Float = 26f,
     val glowSize: Float = 20f,
-    val accent: LayerAccentStyle = LayerAccentStyle()
+    val accent: LayerAccentStyle = LayerAccentStyle(),
+    val preset: TextStylePreset = TextStylePreset.NONE
 ) {
-    fun hasEffects(): Boolean = strokeWidth > 0.01f || glowEnabled || accent.isEnabled()
+    fun hasEffects(): Boolean =
+        strokeWidth > 0.01f || glowEnabled || accent.isEnabled() || preset != TextStylePreset.NONE
 }
 
 @Serializable
@@ -508,6 +583,7 @@ data class TextLayer(
     val bgPillColorArgb: Long = 0xAA161B26,
     val wrapWidthNorm: Float? = null,
     val accent: LayerAccentStyle = LayerAccentStyle(),
+    val preset: TextStylePreset = TextStylePreset.NONE,
     override val offsetXNorm: Float = 0f,
     override val offsetYNorm: Float = 0f,
     override val scale: Float = 1f,
@@ -535,7 +611,8 @@ data class TextLayer(
             glowColorArgb = glowColorArgb,
             glowSpread = glowSpread,
             glowSize = glowSize,
-            accent = accent
+            accent = accent,
+            preset = preset
         )
 
     override fun withBaseTransform(
@@ -588,7 +665,8 @@ data class TextLayer(
         glowColorArgb = effectStyle.glowColorArgb,
         glowSpread = effectStyle.glowSpread,
         glowSize = effectStyle.glowSize,
-        accent = effectStyle.accent
+        accent = effectStyle.accent,
+        preset = effectStyle.preset
     )
 
     fun withTextWrapWidth(wrapWidthNorm: Float?): TextLayer = copy(wrapWidthNorm = wrapWidthNorm)

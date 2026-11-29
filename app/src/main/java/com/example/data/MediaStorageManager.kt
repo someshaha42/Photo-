@@ -536,7 +536,10 @@ class MediaStorageManager(private val context: Context) {
                         }
                         (rawBleed * (effPx / 36f) * texScale).roundToInt().coerceIn(0, 240)
                     } else 0
-                    val totalBleed = maxOf(glowBleed, accentBleed)
+                    val presetBleed = com.example.fonts.PresetStyleRenderer
+                        .measureExtraPadPx(layer.preset, (effPx / 36f) * texScale)
+                        .roundToInt().coerceIn(0, 240)
+                    val totalBleed = maxOf(glowBleed, accentBleed, presetBleed)
                     val fullTexW = (texW + totalBleed * 2).coerceAtMost(2000)
                     val fullTexH = (texH + totalBleed * 2).coerceAtMost(2000)
                     val textBmp = Bitmap.createBitmap(fullTexW, fullTexH, Bitmap.Config.ARGB_8888)

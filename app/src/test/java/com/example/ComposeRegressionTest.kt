@@ -41,6 +41,7 @@ import com.example.model.ImageLayer
 import com.example.model.LayerAccentMode
 import com.example.model.ProjectDocument
 import com.example.model.TextLayer
+import com.example.model.TextStylePreset
 import com.example.ui.PendingImportPhoto
 import com.example.ui.StudioViewModel
 import com.example.ui.ToolDrawerTab
@@ -1231,6 +1232,82 @@ class ComposeRegressionTest {
         composeRule.onNodeWithTag("tool_drawer_drag_close_handle").performTouchInput { swipeDown() }
         composeRule.waitForIdle()
         assertEquals(ToolDrawerTab.NONE, vm.activeToolDrawer.value)
+    }
+
+    @Test
+    fun filterPresetTabAllRecentAndFavoritesWork() {
+        val vm = StudioViewModel(ApplicationProvider.getApplicationContext())
+        vm.createNewProject()
+        val textId = vm.addTextLayer("PRESET STUDIO")!!
+        vm.openToolDrawer(ToolDrawerTab.FILTER)
+
+        composeRule.setContent {
+            PixelForgeTheme {
+                EditorScreen(
+                    viewModel = vm,
+                    onNavigateBack = {},
+                    onPickPhotosDirect = {},
+                    onOpenFontLibrary = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Verify Preset tab is positioned right beside Accent tab inside Filter
+        val accentBounds = composeRule.onNodeWithTag("filter_tab_accent").getBoundsInRoot()
+        val presetTabBounds = composeRule.onNodeWithTag("filter_tab_preset").assertIsDisplayed().getBoundsInRoot()
+        assertTrue(
+            "Preset tab ($presetTabBounds) must sit beside Accent tab ($accentBounds)",
+            presetTabBounds.left >= accentBounds.right
+        )
+
+        // Open Preset tab -> Favorites, Recent, All + 2-column preset grid
+        composeRule.onNodeWithTag("filter_tab_preset").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("preset_subtab_favorites").assertIsDisplayed()
+        composeRule.onNodeWithTag("preset_subtab_recent").assertIsDisplayed()
+        composeRule.onNodeWithTag("preset_subtab_all").assertIsDisplayed()
+        composeRule.onNodeWithTag("preset_grid").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("preset_card_none").assertIsDisplayed()
+        composeRule.onNodeWithTag("preset_card_hard_shadow").assertIsDisplayed()
+        composeRule.onNodeWithTag("preset_card_fisheye").assertIsDisplayed()
+        composeRule.onNodeWithTag("preset_card_block_offset").assertIsDisplayed()
+
+        // Apply Hard Shadow preset -> records in Recent and displays active Save button
+        composeRule.onNodeWithTag("preset_card_hard_shadow").performClick()
+        composeRule.waitForIdle()
+        val afterPreset = StudioViewModel.findLayerRecursive(vm.document.value.layers, textId) as TextLayer
+        assertEquals(TextStylePreset.HARD_SHADOW, afterPreset.preset)
+        assertTrue("hard_shadow" in vm.settings.value.recentPresetIds)
+
+        // Bookmark via Save active button -> visible under Favorites
+        composeRule.onNodeWithTag("preset_save_active_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue("hard_shadow" in vm.settings.value.favoritePresetIds)
+
+        composeRule.onNodeWithTag("preset_subtab_favorites").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("preset_card_hard_shadow").assertIsDisplayed()
+
+        // Unbookmark from card -> Favorites becomes empty
+        composeRule.onNodeWithTag("preset_bookmark_hard_shadow").performClick()
+        composeRule.waitForIdle()
+        assertFalse("hard_shadow" in vm.settings.value.favoritePresetIds)
+        composeRule.onNodeWithTag("preset_empty_state").assertIsDisplayed()
+
+        // Check Recent tab shows recently used preset
+        composeRule.onNodeWithTag("preset_subtab_recent").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("preset_card_hard_shadow").assertIsDisplayed()
+
+        // Switch back to All and select None -> clears preset
+        composeRule.onNodeWithTag("preset_subtab_all").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("preset_card_none").performClick()
+        composeRule.waitForIdle()
+        val cleared = StudioViewModel.findLayerRecursive(vm.document.value.layers, textId) as TextLayer
+        assertEquals(TextStylePreset.NONE, cleared.preset)
     }
 }
 

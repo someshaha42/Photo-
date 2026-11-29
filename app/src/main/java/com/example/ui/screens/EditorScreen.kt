@@ -218,6 +218,7 @@ fun EditorScreen(
     var showExportDialog by remember { mutableStateOf(false) }
     var pendingHideTab by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showCreatorColorPalette by remember { mutableStateOf(false) }
+    var isFilterPresetTabActive by remember { mutableStateOf(false) }
 
     val density = LocalDensity.current
     val isImeVisible = WindowInsets.ime.getBottom(density) > 0
@@ -655,6 +656,7 @@ fun EditorScreen(
             val dockedPanelHeight = when {
                 isClearTypingMode -> 136.dp
                 activeToolDrawer == ToolDrawerTab.TRANSFORM -> (availH * 0.40f).coerceIn(210.dp, 316.dp)
+                activeToolDrawer == ToolDrawerTab.FILTER && isFilterPresetTabActive -> (availH * 0.43f).coerceIn(240.dp, 340.dp)
                 isSpaciousLandscapeCanvas -> (availH * 0.34f).coerceIn(148.dp, 210.dp)
                 else -> (availH * 0.25f).coerceIn(156.dp, 192.dp)
             }.coerceAtMost(maxSafeDrawerHeight)
@@ -826,9 +828,11 @@ fun EditorScreen(
                             val closeThresholdPx = with(density) { 26.dp.toPx() }
                             var drawerDragOffsetY by remember(activeToolDrawer) { mutableFloatStateOf(0f) }
                             val isTransformDrawer = activeToolDrawer == ToolDrawerTab.TRANSFORM
+                            val isFilterDrawer = activeToolDrawer == ToolDrawerTab.FILTER
+                            val isDarkPresetSurface = isFilterDrawer && isFilterPresetTabActive
                             Surface(
                                 shape = dockedShape,
-                                color = if (isTransformDrawer) Color(0xFF1A1A1D) else MaterialTheme.colorScheme.surface,
+                                color = if (isTransformDrawer || isDarkPresetSurface) Color(0xFF1A1A1D) else MaterialTheme.colorScheme.surface,
                                 tonalElevation = 3.dp,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -836,7 +840,7 @@ fun EditorScreen(
                                     .offset { IntOffset(0, drawerDragOffsetY.roundToInt().coerceAtLeast(0)) }
                                     .border(
                                         width = 1.dp,
-                                        color = if (isTransformDrawer) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+                                        color = if (isTransformDrawer || isDarkPresetSurface) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
                                         shape = dockedShape
                                     )
                                     .pointerInput(Unit) { detectTapGestures { } }
@@ -844,7 +848,7 @@ fun EditorScreen(
                             ) {
                                 Column(modifier = Modifier.fillMaxSize()) {
                                     DrawerDragCloseHandle(
-                                        pillColor = if (isTransformDrawer) Color.White.copy(alpha = 0.55f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                                        pillColor = if (isTransformDrawer || isDarkPresetSurface) Color.White.copy(alpha = 0.55f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
                                         onDragDeltaY = { dy ->
                                             drawerDragOffsetY = (drawerDragOffsetY + dy).coerceAtLeast(0f)
                                         },
@@ -883,6 +887,33 @@ fun EditorScreen(
                                                 },
                                                 onResetTransform = { viewModel.resetSelectedLayerTransform() },
                                                 onCloseDrawer = { viewModel.closeToolDrawer() },
+                                                onEndTransaction = { viewModel.endTransformTransaction() }
+                                            )
+                                        }
+                                    } else if (isFilterDrawer) {
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxWidth()
+                                        ) {
+                                            FilterToolPanel(
+                                                selectedLayer = selectedLayer,
+                                                isEditingFillMedia = isEditingFillMedia,
+                                                favoritePresetIds = settings.favoritePresetIds,
+                                                recentPresetIds = settings.recentPresetIds,
+                                                onSetBlendMode = { viewModel.setSelectedLayerBlendMode(it) },
+                                                onUpdateEffectStyleTransient = { transform ->
+                                                    viewModel.updateSelectedLayerEffectStyle(transform, transient = true)
+                                                },
+                                                onSetOpacityTransient = { viewModel.setSelectedLayerOpacity(it) },
+                                                onSetFillColor = { viewModel.setSelectedLayerFillColor(it) },
+                                                onPickFillMedia = onPickFillMediaDirect,
+                                                onSetEditingFillMedia = { viewModel.setEditingFillMedia(it) },
+                                                onClearFillMedia = { viewModel.clearSelectedLayerFillMedia() },
+                                                onSelectPreset = { preset -> viewModel.selectLayerPreset(preset) },
+                                                onToggleFavoritePreset = { presetId -> viewModel.toggleFavoritePreset(presetId) },
+                                                onPresetTabActiveChange = { isPreset -> isFilterPresetTabActive = isPreset },
+                                                onLaunchEyedropper = { target -> viewModel.startEyedropper(target) },
                                                 onEndTransaction = { viewModel.endTransformTransaction() }
                                             )
                                         }
@@ -970,24 +1001,7 @@ fun EditorScreen(
                                                         onConfirm = { viewModel.confirmCornerPin() }
                                                     )
                                                 }
-                                                ToolDrawerTab.FILTER -> {
-                                                    FilterToolPanel(
-                                                        selectedLayer = selectedLayer,
-                                                        isEditingFillMedia = isEditingFillMedia,
-                                                        onSetBlendMode = { viewModel.setSelectedLayerBlendMode(it) },
-                                                        onUpdateEffectStyleTransient = { transform ->
-                                                            viewModel.updateSelectedLayerEffectStyle(transform, transient = true)
-                                                        },
-                                                        onSetOpacityTransient = { viewModel.setSelectedLayerOpacity(it) },
-                                                        onSetFillColor = { viewModel.setSelectedLayerFillColor(it) },
-                                                        onPickFillMedia = onPickFillMediaDirect,
-                                                        onSetEditingFillMedia = { viewModel.setEditingFillMedia(it) },
-                                                        onClearFillMedia = { viewModel.clearSelectedLayerFillMedia() },
-                                                        onLaunchEyedropper = { target -> viewModel.startEyedropper(target) },
-                                                        onEndTransaction = { viewModel.endTransformTransaction() }
-                                                    )
-                                                }
-                                                ToolDrawerTab.TRANSFORM, ToolDrawerTab.THREE_D, ToolDrawerTab.NONE -> Unit
+                                                ToolDrawerTab.FILTER, ToolDrawerTab.TRANSFORM, ToolDrawerTab.THREE_D, ToolDrawerTab.NONE -> Unit
                                             }
                                         }
                                     }

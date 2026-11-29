@@ -1576,6 +1576,7 @@ private fun RenderCanvasLayerNode(
                     layer.letterSpacing,
                     layer.align,
                     layer.wrapWidthNorm,
+                    layer.preset,
                     document.emojiSourceMode,
                     document.appEmojiFontId,
                     maxBoxW
@@ -1643,6 +1644,7 @@ private fun RenderCanvasLayerNode(
                         layer.align,
                         layer.wrapWidthNorm,
                         layer.accent,
+                        layer.preset,
                         layer.fillStyle,
                         fillMediaBmp,
                         document.emojiSourceMode,
@@ -1652,7 +1654,7 @@ private fun RenderCanvasLayerNode(
                         texScale
                     ) {
                         val tw = (boxWpx * texScale).roundToInt().coerceIn(24, 1200)
-                        val th = (boxHpx * texScale).roundToInt().coerceIn(24, 1200)
+                        val th = (boxHpx * texScale).roundToInt().coerceAtLeast(24).coerceAtMost(1200)
                         val glowBleed = if (layer.glowEnabled) {
                             (((layer.glowSpread * 0.25f) + (layer.glowSize * 0.75f) + 6f) * (effPx / 36f) * texScale * 1.4f)
                                 .roundToInt().coerceIn(0, 220)
@@ -1668,7 +1670,10 @@ private fun RenderCanvasLayerNode(
                             }
                             (rawBleed * (effPx / 36f) * texScale).roundToInt().coerceIn(0, 200)
                         } else 0
-                        val totalBleed = maxOf(glowBleed, accentBleed)
+                        val presetBleed = com.example.fonts.PresetStyleRenderer
+                            .measureExtraPadPx(layer.preset, (effPx / 36f) * texScale)
+                            .roundToInt().coerceIn(0, 200)
+                        val totalBleed = maxOf(glowBleed, accentBleed, presetBleed)
                         val fullTw = (tw + totalBleed * 2).coerceAtMost(1560)
                         val fullTh = (th + totalBleed * 2).coerceAtMost(1560)
                         val rawTxtBmp = Bitmap.createBitmap(fullTw, fullTh, Bitmap.Config.ARGB_8888).also { bmp ->
@@ -2590,7 +2595,10 @@ private fun renderGroupChildToAndroidCanvas(
                     }
                     (rawBleed * (effPx / 36f)).roundToInt().coerceIn(0, 180)
                 } else 0
-                val totalBleed = maxOf(glowBleed, accentBleed)
+                val presetBleed = com.example.fonts.PresetStyleRenderer
+                    .measureExtraPadPx(layer.preset, effPx / 36f)
+                    .roundToInt().coerceIn(0, 180)
+                val totalBleed = maxOf(glowBleed, accentBleed, presetBleed)
                 val fullTw = (tw + totalBleed * 2).coerceAtMost(1280)
                 val fullTh = (th + totalBleed * 2).coerceAtMost(1280)
                 val tb = Bitmap.createBitmap(fullTw, fullTh, Bitmap.Config.ARGB_8888)

@@ -31,7 +31,9 @@ data class AppSettings(
     val tabHideFeatureEnabled: Boolean = true,
     val hiddenTabIds: Set<String> = emptySet(),
     val creatorViewEnabled: Boolean = false,
-    val creatorViewColorArgb: Long = 0xFF00FF00L
+    val creatorViewColorArgb: Long = 0xFF00FF00L,
+    val favoritePresetIds: Set<String> = emptySet(),
+    val recentPresetIds: List<String> = emptyList()
 )
 
 class SettingsRepository(private val context: Context) {
@@ -50,6 +52,8 @@ class SettingsRepository(private val context: Context) {
         val HIDDEN_TAB_IDS = stringPreferencesKey("hidden_tab_ids")
         val CREATOR_VIEW_ENABLED = booleanPreferencesKey("creator_view_enabled")
         val CREATOR_VIEW_COLOR_ARGB = longPreferencesKey("creator_view_color_argb")
+        val FAVORITE_PRESET_IDS = stringPreferencesKey("favorite_preset_ids")
+        val RECENT_PRESET_IDS = stringPreferencesKey("recent_preset_ids")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -69,6 +73,16 @@ class SettingsRepository(private val context: Context) {
             .filter { it.isNotEmpty() }
             .toSet()
 
+        val favPresets = (prefs[Keys.FAVORITE_PRESET_IDS] ?: "")
+            .split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        val recentPresets = (prefs[Keys.RECENT_PRESET_IDS] ?: "")
+            .split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+
         AppSettings(
             isDarkTheme = prefs[Keys.DARK_THEME] ?: true,
             keepLocalMediaCopy = prefs[Keys.KEEP_LOCAL_MEDIA_COPY] ?: true,
@@ -83,7 +97,9 @@ class SettingsRepository(private val context: Context) {
             tabHideFeatureEnabled = prefs[Keys.TAB_HIDE_FEATURE_ENABLED] ?: true,
             hiddenTabIds = hiddenSet,
             creatorViewEnabled = prefs[Keys.CREATOR_VIEW_ENABLED] ?: false,
-            creatorViewColorArgb = prefs[Keys.CREATOR_VIEW_COLOR_ARGB] ?: 0xFF00FF00L
+            creatorViewColorArgb = prefs[Keys.CREATOR_VIEW_COLOR_ARGB] ?: 0xFF00FF00L,
+            favoritePresetIds = favPresets,
+            recentPresetIds = recentPresets
         )
     }
 
@@ -148,6 +164,33 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.EXPORT_RES_PRESET] = preset.name
             prefs[Keys.EXPORT_CUSTOM_WIDTH] = customWidth.coerceIn(64, 8192)
             prefs[Keys.EXPORT_CUSTOM_HEIGHT] = customHeight.coerceIn(64, 8192)
+        }
+    }
+
+    suspend fun toggleFavoritePreset(presetId: String) {
+        if (presetId.isBlank() || presetId == "none") return
+        context.settingsDataStore.edit { prefs ->
+            val current = (prefs[Keys.FAVORITE_PRESET_IDS] ?: "")
+                .split(',')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toMutableSet()
+            if (!current.add(presetId)) {
+                current.remove(presetId)
+            }
+            prefs[Keys.FAVORITE_PRESET_IDS] = current.joinToString(",")
+        }
+    }
+
+    suspend fun recordRecentPreset(presetId: String) {
+        if (presetId.isBlank() || presetId == "none") return
+        context.settingsDataStore.edit { prefs ->
+            val current = (prefs[Keys.RECENT_PRESET_IDS] ?: "")
+                .split(',')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && it != presetId }
+            val updated = (listOf(presetId) + current).take(24)
+            prefs[Keys.RECENT_PRESET_IDS] = updated.joinToString(",")
         }
     }
 }
