@@ -229,9 +229,10 @@ class MediaStorageManager(private val context: Context) {
         canvas.save()
         canvas.translate(cx, cy)
         canvas.rotate(layer.rotationDeg)
-        val flipSX = if (layer.flipH) -1f else 1f
-        val flipSY = if (layer.flipV) -1f else 1f
-        canvas.scale(layer.scale * layer.stretchX * flipSX, layer.scale * layer.stretchY * flipSY)
+        canvas.scale(
+            layer.scale * layer.stretchX * if (layer.flipHorizontal) -1f else 1f,
+            layer.scale * layer.stretchY
+        )
 
         when (layer) {
             is GroupLayer -> {
@@ -536,10 +537,7 @@ class MediaStorageManager(private val context: Context) {
                         }
                         (rawBleed * (effPx / 36f) * texScale).roundToInt().coerceIn(0, 240)
                     } else 0
-                    val presetBleed = com.example.fonts.PresetStyleRenderer
-                        .measureExtraPadPx(layer.preset, (effPx / 36f) * texScale)
-                        .roundToInt().coerceIn(0, 240)
-                    val totalBleed = maxOf(glowBleed, accentBleed, presetBleed)
+                    val totalBleed = maxOf(glowBleed, accentBleed)
                     val fullTexW = (texW + totalBleed * 2).coerceAtMost(2000)
                     val fullTexH = (texH + totalBleed * 2).coerceAtMost(2000)
                     val textBmp = Bitmap.createBitmap(fullTexW, fullTexH, Bitmap.Config.ARGB_8888)

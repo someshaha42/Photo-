@@ -36,7 +36,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material3.Icon
@@ -138,6 +139,8 @@ fun EditorCanvasViewport(
     onLayerTapped: (String) -> Unit = onSelectLayer,
     onEmptyCanvasTap: () -> Unit = { onSelectLayer(null) },
     onDeleteLayer: (String) -> Unit = {},
+    onDuplicateLayer: (String) -> Unit = {},
+    onFlipHorizontalLayer: (String) -> Unit = {},
     onTransformLayer: (
         layerId: String,
         dxNorm: Float,
@@ -175,7 +178,6 @@ fun EditorCanvasViewport(
     onUpdateCropTransient: ((ImageCropRect) -> ImageCropRect) -> Unit = {},
     onCommitCrop: ((ImageCropRect) -> ImageCropRect) -> Unit = {},
     onEyedropperTap: (normX: Float, normY: Float) -> Unit,
-    onCanvasSizeChanged: (widthPx: Float, heightPx: Float) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val ratio = document.canvas.ratioFloat
@@ -393,7 +395,6 @@ fun EditorCanvasViewport(
                 .onSizeChanged { sz ->
                     canvasBoxWpx = sz.width.toFloat().coerceAtLeast(1f)
                     canvasBoxHpx = sz.height.toFloat().coerceAtLeast(1f)
-                    onCanvasSizeChanged(canvasBoxWpx, canvasBoxHpx)
                 }
                 .graphicsLayer {
                     scaleX = canvasZoom
@@ -490,6 +491,8 @@ fun EditorCanvasViewport(
                             onSelectLayer = onSelectLayer,
                             onLayerTapped = onLayerTapped,
                             onDeleteLayer = onDeleteLayer,
+                            onDuplicateLayer = onDuplicateLayer,
+                            onFlipHorizontalLayer = onFlipHorizontalLayer,
                             onTransformLayer = onTransformLayer,
                             onAnchoredStretch = onAnchoredStretch,
                             onTextWidthReflow = onTextWidthReflow,
@@ -537,6 +540,8 @@ fun EditorCanvasViewport(
                             onSelectLayer = {},
                             onLayerTapped = {},
                             onDeleteLayer = {},
+                            onDuplicateLayer = {},
+                            onFlipHorizontalLayer = {},
                             onTransformLayer = { _, _, _, _, _, _, _ -> },
                             onAnchoredStretch = { _, _, _, _, _, _, _, _, _ -> },
                             onTextWidthReflow = { _, _, _, _, _, _ -> },
@@ -618,6 +623,8 @@ private fun RenderCanvasLayerNode(
     onSelectLayer: (String?) -> Unit,
     onLayerTapped: (String) -> Unit,
     onDeleteLayer: (String) -> Unit,
+    onDuplicateLayer: (String) -> Unit,
+    onFlipHorizontalLayer: (String) -> Unit,
     onTransformLayer: (
         layerId: String,
         dxNorm: Float,
@@ -854,8 +861,8 @@ private fun RenderCanvasLayerNode(
                     val blurredGhost = remember(styledGroupBmp, isBeingCornerPinned) {
                         if (isBeingCornerPinned) LayerTransformMatrix.createFastBlurPreview(styledGroupBmp) else null
                     }
-                    val groupEffNorm = remember(layer.liveCrop, isBeingCropped) {
-                        computeEffectiveNormalizedRect(RectF(0f, 0f, 1f, 1f), layer.liveCrop, isBeingCropped)
+                    val groupEffNorm = remember(layer.liveCrop, isBeingCropped, layer.flipHorizontal) {
+                        computeEffectiveNormalizedRect(RectF(0f, 0f, 1f, 1f), layer.liveCrop, isBeingCropped, layer.flipHorizontal)
                     }
                     val groupEffLocalRect = remember(groupEffNorm, boxPx) {
                         RectF(
@@ -895,10 +902,7 @@ private fun RenderCanvasLayerNode(
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .size(boxDp)
-                                .graphicsLayer {
-                                    scaleX = if (layer.flipH) -1f else 1f
-                                    scaleY = if (layer.flipV) -1f else 1f
-                                }
+                                .graphicsLayer { scaleX = if (layer.flipHorizontal) -1f else 1f }
                         ) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
                                 drawIntoCanvas { canvas ->
@@ -1000,9 +1004,10 @@ private fun RenderCanvasLayerNode(
                                 targetLayer = layer,
                                 canvasZoom = canvasZoom,
                                 locks = transformLocks,
-                                showDeleteCross = isPrimarySelected,
+                                showPrimaryCornerActions = isPrimarySelected,
                                 hideVisuals = hideSelectionVisuals,
-                                onDeleteClick = { onDeleteLayer(layer.id) },
+                                onCopyClick = { onDuplicateLayer(layer.id) },
+                                onFlipHorizontalClick = { onFlipHorizontalLayer(layer.id) },
                                 onBeginTransaction = onBeginTransformTransaction,
                                 onEndTransaction = onEndTransformTransaction,
                                 onUniformZoom = { zoomFactor ->
@@ -1050,10 +1055,7 @@ private fun RenderCanvasLayerNode(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .graphicsLayer {
-                                    scaleX = if (layer.flipH) -1f else 1f
-                                    scaleY = if (layer.flipV) -1f else 1f
-                                },
+                                .graphicsLayer { scaleX = if (layer.flipHorizontal) -1f else 1f },
                             contentAlignment = Alignment.Center
                         ) {
                             layer.children.forEach { child ->
@@ -1084,6 +1086,8 @@ private fun RenderCanvasLayerNode(
                                         onSelectLayer = onSelectLayer,
                                         onLayerTapped = onLayerTapped,
                                         onDeleteLayer = onDeleteLayer,
+                                        onDuplicateLayer = onDuplicateLayer,
+                                        onFlipHorizontalLayer = onFlipHorizontalLayer,
                                         onTransformLayer = onTransformLayer,
                                         onAnchoredStretch = onAnchoredStretch,
                                         onTextWidthReflow = onTextWidthReflow,
@@ -1110,9 +1114,10 @@ private fun RenderCanvasLayerNode(
                                 targetLayer = layer,
                                 canvasZoom = canvasZoom,
                                 locks = transformLocks,
-                                showDeleteCross = isPrimarySelected,
+                                showPrimaryCornerActions = isPrimarySelected,
                                 hideVisuals = hideSelectionVisuals,
-                                onDeleteClick = { onDeleteLayer(layer.id) },
+                                onCopyClick = { onDuplicateLayer(layer.id) },
+                                onFlipHorizontalClick = { onFlipHorizontalLayer(layer.id) },
                                 onBeginTransaction = onBeginTransformTransaction,
                                 onEndTransaction = onEndTransformTransaction,
                                 onUniformZoom = { zoomFactor ->
@@ -1153,14 +1158,8 @@ private fun RenderCanvasLayerNode(
                     val tightContentNorm = remember(bmp, cropNorm, layer.cropShape) {
                         LayerEffectsHelper.computeTightOpaqueBoundsNorm(bmp, cropNorm, layer.cropShape)
                     }
-                    val imgEffNorm = remember(tightContentNorm, layer.liveCrop, isBeingCropped, layer.flipH, layer.flipV) {
-                        val base = computeEffectiveNormalizedRect(tightContentNorm, layer.liveCrop, isBeingCropped)
-                        RectF(
-                            if (layer.flipH) 1f - base.right else base.left,
-                            if (layer.flipV) 1f - base.bottom else base.top,
-                            if (layer.flipH) 1f - base.left else base.right,
-                            if (layer.flipV) 1f - base.top else base.bottom
-                        )
+                    val imgEffNorm = remember(tightContentNorm, layer.liveCrop, isBeingCropped, layer.flipHorizontal) {
+                        computeEffectiveNormalizedRect(tightContentNorm, layer.liveCrop, isBeingCropped, layer.flipHorizontal)
                     }
                     val imgEffLocalRect = remember(imgEffNorm, boxWpx, boxHpx) {
                         RectF(
@@ -1255,10 +1254,7 @@ private fun RenderCanvasLayerNode(
                                 modifier = Modifier
                                     .align(Alignment.Center)
                                     .then(fitModifier)
-                                    .graphicsLayer {
-                                        scaleX = if (layer.flipH) -1f else 1f
-                                        scaleY = if (layer.flipV) -1f else 1f
-                                    }
+                                    .graphicsLayer { scaleX = if (layer.flipHorizontal) -1f else 1f }
                             ) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
                                     drawIntoCanvas { canvas ->
@@ -1360,9 +1356,10 @@ private fun RenderCanvasLayerNode(
                                     targetLayer = layer,
                                     canvasZoom = canvasZoom,
                                     locks = transformLocks,
-                                    showDeleteCross = isPrimarySelected,
+                                    showPrimaryCornerActions = isPrimarySelected,
                                     hideVisuals = hideSelectionVisuals,
-                                    onDeleteClick = { onDeleteLayer(layer.id) },
+                                    onCopyClick = { onDuplicateLayer(layer.id) },
+                                    onFlipHorizontalClick = { onFlipHorizontalLayer(layer.id) },
                                     onBeginTransaction = onBeginTransformTransaction,
                                     onEndTransaction = onEndTransformTransaction,
                                     onUniformZoom = { zoomFactor ->
@@ -1424,10 +1421,7 @@ private fun RenderCanvasLayerNode(
                                 modifier = Modifier
                                     .align(Alignment.Center)
                                     .then(fitModifier)
-                                    .graphicsLayer {
-                                        scaleX = if (layer.flipH) -1f else 1f
-                                        scaleY = if (layer.flipV) -1f else 1f
-                                    }
+                                    .graphicsLayer { scaleX = if (layer.flipHorizontal) -1f else 1f }
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -1529,9 +1523,10 @@ private fun RenderCanvasLayerNode(
                                     targetLayer = layer,
                                     canvasZoom = canvasZoom,
                                     locks = transformLocks,
-                                    showDeleteCross = isPrimarySelected,
+                                    showPrimaryCornerActions = isPrimarySelected,
                                     hideVisuals = hideSelectionVisuals,
-                                    onDeleteClick = { onDeleteLayer(layer.id) },
+                                    onCopyClick = { onDuplicateLayer(layer.id) },
+                                    onFlipHorizontalClick = { onFlipHorizontalLayer(layer.id) },
                                     onBeginTransaction = onBeginTransformTransaction,
                                     onEndTransaction = onEndTransformTransaction,
                                     onUniformZoom = { zoomFactor ->
@@ -1576,7 +1571,6 @@ private fun RenderCanvasLayerNode(
                     layer.letterSpacing,
                     layer.align,
                     layer.wrapWidthNorm,
-                    layer.preset,
                     document.emojiSourceMode,
                     document.appEmojiFontId,
                     maxBoxW
@@ -1595,8 +1589,8 @@ private fun RenderCanvasLayerNode(
                 val boxWdp = with(LocalDensity.current) { boxWpx.toDp() }
                 val boxHdp = with(LocalDensity.current) { boxHpx.toDp() }
 
-                val textEffNorm = remember(layer.liveCrop, isBeingCropped) {
-                    computeEffectiveNormalizedRect(RectF(0f, 0f, 1f, 1f), layer.liveCrop, isBeingCropped)
+                val textEffNorm = remember(layer.liveCrop, isBeingCropped, layer.flipHorizontal) {
+                    computeEffectiveNormalizedRect(RectF(0f, 0f, 1f, 1f), layer.liveCrop, isBeingCropped, layer.flipHorizontal)
                 }
                 val textEffLocalRect = remember(textEffNorm, boxWpx, boxHpx) {
                     RectF(
@@ -1644,7 +1638,6 @@ private fun RenderCanvasLayerNode(
                         layer.align,
                         layer.wrapWidthNorm,
                         layer.accent,
-                        layer.preset,
                         layer.fillStyle,
                         fillMediaBmp,
                         document.emojiSourceMode,
@@ -1654,7 +1647,7 @@ private fun RenderCanvasLayerNode(
                         texScale
                     ) {
                         val tw = (boxWpx * texScale).roundToInt().coerceIn(24, 1200)
-                        val th = (boxHpx * texScale).roundToInt().coerceAtLeast(24).coerceAtMost(1200)
+                        val th = (boxHpx * texScale).roundToInt().coerceIn(24, 1200)
                         val glowBleed = if (layer.glowEnabled) {
                             (((layer.glowSpread * 0.25f) + (layer.glowSize * 0.75f) + 6f) * (effPx / 36f) * texScale * 1.4f)
                                 .roundToInt().coerceIn(0, 220)
@@ -1670,10 +1663,7 @@ private fun RenderCanvasLayerNode(
                             }
                             (rawBleed * (effPx / 36f) * texScale).roundToInt().coerceIn(0, 200)
                         } else 0
-                        val presetBleed = com.example.fonts.PresetStyleRenderer
-                            .measureExtraPadPx(layer.preset, (effPx / 36f) * texScale)
-                            .roundToInt().coerceIn(0, 200)
-                        val totalBleed = maxOf(glowBleed, accentBleed, presetBleed)
+                        val totalBleed = maxOf(glowBleed, accentBleed)
                         val fullTw = (tw + totalBleed * 2).coerceAtMost(1560)
                         val fullTh = (th + totalBleed * 2).coerceAtMost(1560)
                         val rawTxtBmp = Bitmap.createBitmap(fullTw, fullTh, Bitmap.Config.ARGB_8888).also { bmp ->
@@ -1741,10 +1731,7 @@ private fun RenderCanvasLayerNode(
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .size(width = boxWdp, height = boxHdp)
-                                .graphicsLayer {
-                                    scaleX = if (layer.flipH) -1f else 1f
-                                    scaleY = if (layer.flipV) -1f else 1f
-                                }
+                                .graphicsLayer { scaleX = if (layer.flipHorizontal) -1f else 1f }
                         ) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
                                 drawIntoCanvas { canvas ->
@@ -1841,10 +1828,11 @@ private fun RenderCanvasLayerNode(
                                 targetLayer = layer,
                                 canvasZoom = canvasZoom,
                                 locks = transformLocks,
-                                showDeleteCross = isPrimarySelected,
+                                showPrimaryCornerActions = isPrimarySelected,
                                 isTextWidthReflow = true,
                                 hideVisuals = hideSelectionVisuals,
-                                onDeleteClick = { onDeleteLayer(layer.id) },
+                                onCopyClick = { onDuplicateLayer(layer.id) },
+                                onFlipHorizontalClick = { onFlipHorizontalLayer(layer.id) },
                                 onBeginTransaction = onBeginTransformTransaction,
                                 onEndTransaction = onEndTransformTransaction,
                                 onUniformZoom = { zoomFactor ->
@@ -1903,10 +1891,7 @@ private fun RenderCanvasLayerNode(
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .size(width = boxWdp, height = boxHdp)
-                                .graphicsLayer {
-                                    scaleX = if (layer.flipH) -1f else 1f
-                                    scaleY = if (layer.flipV) -1f else 1f
-                                }
+                                .graphicsLayer { scaleX = if (layer.flipHorizontal) -1f else 1f }
                         ) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
                                 drawIntoCanvas { canvas ->
@@ -1964,10 +1949,11 @@ private fun RenderCanvasLayerNode(
                                 targetLayer = layer,
                                 canvasZoom = canvasZoom,
                                 locks = transformLocks,
-                                showDeleteCross = isPrimarySelected,
+                                showPrimaryCornerActions = isPrimarySelected,
                                 isTextWidthReflow = true,
                                 hideVisuals = hideSelectionVisuals,
-                                onDeleteClick = { onDeleteLayer(layer.id) },
+                                onCopyClick = { onDuplicateLayer(layer.id) },
+                                onFlipHorizontalClick = { onFlipHorizontalLayer(layer.id) },
                                 onBeginTransaction = onBeginTransformTransaction,
                                 onEndTransaction = onEndTransformTransaction,
                                 onUniformZoom = { zoomFactor ->
@@ -2470,9 +2456,10 @@ private fun renderGroupChildToAndroidCanvas(
     canvas.save()
     canvas.translate(layer.offsetXNorm * canvasWpx, layer.offsetYNorm * canvasHpx)
     canvas.rotate(layer.rotationDeg)
-    val flipSX = if (layer.flipH) -1f else 1f
-    val flipSY = if (layer.flipV) -1f else 1f
-    canvas.scale(layer.scale * layer.stretchX * flipSX, layer.scale * layer.stretchY * flipSY)
+    canvas.scale(
+        layer.scale * layer.stretchX * if (layer.flipHorizontal) -1f else 1f,
+        layer.scale * layer.stretchY
+    )
 
     when (layer) {
         is GroupLayer -> {
@@ -2595,10 +2582,7 @@ private fun renderGroupChildToAndroidCanvas(
                     }
                     (rawBleed * (effPx / 36f)).roundToInt().coerceIn(0, 180)
                 } else 0
-                val presetBleed = com.example.fonts.PresetStyleRenderer
-                    .measureExtraPadPx(layer.preset, effPx / 36f)
-                    .roundToInt().coerceIn(0, 180)
-                val totalBleed = maxOf(glowBleed, accentBleed, presetBleed)
+                val totalBleed = maxOf(glowBleed, accentBleed)
                 val fullTw = (tw + totalBleed * 2).coerceAtMost(1280)
                 val fullTh = (th + totalBleed * 2).coerceAtMost(1280)
                 val tb = Bitmap.createBitmap(fullTw, fullTh, Bitmap.Config.ARGB_8888)
@@ -2724,9 +2708,10 @@ private fun buildPreparedImageBitmap(
 /**
  * Warped & Deforming Selection Handle Layout:
  * - Follows any Layer3DTransform and CornerPinOffsets geometry tightly.
- * - Top-Left mapped corner: Cross (✕) Delete icon button.
+ * - Top-Left mapped corner: Copy/Duplicate icon button.
+ * - Top-Right mapped corner: Flip Horizontal icon button (or zoom dot in multi-select).
  * - Bottom-Right mapped corner: Larger diagonal Zoom icon handle.
- * - Top-Right & Bottom-Left mapped corners: Corner zoom dots.
+ * - Bottom-Left mapped corner: Corner zoom dot.
  * - 4 Edge Midpoints: Localized anchored-stretch / zoom / pan dots.
  */
 @Composable
@@ -2740,10 +2725,11 @@ private fun SelectionDotHandlesOverlay(
     targetLayer: EditorLayer,
     canvasZoom: Float,
     locks: TransformLockState,
-    showDeleteCross: Boolean,
+    showPrimaryCornerActions: Boolean,
     isTextWidthReflow: Boolean = false,
     hideVisuals: Boolean = false,
-    onDeleteClick: () -> Unit,
+    onCopyClick: () -> Unit,
+    onFlipHorizontalClick: () -> Unit,
     onBeginTransaction: () -> Unit = {},
     onEndTransaction: () -> Unit = {},
     onUniformZoom: (scaleFactor: Float) -> Unit,
@@ -2840,21 +2826,21 @@ private fun SelectionDotHandlesOverlay(
             }
         }
 
-        // 1. Mapped Top-Left Cross (✕) Delete Button
-        if (showDeleteCross) {
-            val (delCx, delCy) = outwardOffsetPoint(tlX, tlY, -0.707f, -0.707f, 8f)
+        // 1. Mapped Top-Left Copy / Duplicate Button
+        if (showPrimaryCornerActions) {
+            val (copyCx, copyCy) = outwardOffsetPoint(tlX, tlY, -0.707f, -0.707f, 8f)
             Box(
                 modifier = Modifier
                     .offset {
                         IntOffset(
-                            (delCx - deleteBoxPx * 0.5f).roundToInt(),
-                            (delCy - deleteBoxPx * 0.5f).roundToInt()
+                            (copyCx - deleteBoxPx * 0.5f).roundToInt(),
+                            (copyCy - deleteBoxPx * 0.5f).roundToInt()
                         )
                     }
                     .size(34.dp)
                     .graphicsLayer { scaleX = invScaleX; scaleY = invScaleY }
-                    .clickable(onClick = onDeleteClick)
-                    .testTag("selection_delete_cross_button"),
+                    .clickable(onClick = onCopyClick)
+                    .testTag("selection_copy_button"),
                 contentAlignment = Alignment.Center
             ) {
                 if (!hideVisuals) {
@@ -2862,14 +2848,52 @@ private fun SelectionDotHandlesOverlay(
                         modifier = Modifier
                             .size(22.dp)
                             .clip(CircleShape)
-                            .background(StudioCoral)
+                            .background(dotColor)
                             .border(1.5.dp, Color.White, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Delete Layer",
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = "Duplicate Layer",
                             tint = Color.White,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2. Mapped Top-Right Corner: Flip Horizontal Button (or zoom dot when secondary multi-selected)
+        if (showPrimaryCornerActions) {
+            val (flipCx, flipCy) = outwardOffsetPoint(trX, trY, 0.707f, -0.707f, 8f)
+            val isFlipped = liveLayer.flipHorizontal
+            Box(
+                modifier = Modifier
+                    .offset {
+                        IntOffset(
+                            (flipCx - deleteBoxPx * 0.5f).roundToInt(),
+                            (flipCy - deleteBoxPx * 0.5f).roundToInt()
+                        )
+                    }
+                    .size(34.dp)
+                    .graphicsLayer { scaleX = invScaleX; scaleY = invScaleY }
+                    .clickable(onClick = onFlipHorizontalClick)
+                    .testTag("selection_flip_horizontal_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                if (!hideVisuals) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(if (isFlipped) StudioAmber else dotColor)
+                            .border(1.5.dp, Color.White, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Flip,
+                            contentDescription = "Flip Horizontal",
+                            tint = if (isFlipped) Color.Black else Color.White,
                             modifier = Modifier.size(14.dp)
                         )
                     }
@@ -2877,11 +2901,15 @@ private fun SelectionDotHandlesOverlay(
             }
         }
 
-        // 2. Mapped Top-Right & Bottom-Left Corner Zoom Dots
-        listOf(
-            Triple(trX, trY, 0.707f to -0.707f),
-            Triple(blX, blY, -0.707f to 0.707f)
-        ).forEachIndexed { idx, (px, py, fallbackDir) ->
+        // 2b. Mapped Bottom-Left (and Top-Right in secondary multi-select) Corner Zoom Dots
+        val cornerDots = buildList {
+            if (!showPrimaryCornerActions) {
+                add(Triple(trX, trY, 0.707f to -0.707f) to 0)
+            }
+            add(Triple(blX, blY, -0.707f to 0.707f) to 1)
+        }
+        cornerDots.forEach { (pointTriple, idx) ->
+            val (px, py, fallbackDir) = pointTriple
             val (cPosX, cPosY) = outwardOffsetPoint(px, py, fallbackDir.first, fallbackDir.second, 5f)
             val (rx, ry) = radialUnit(px, py, fallbackDir.first, fallbackDir.second)
             Box(
@@ -3166,7 +3194,8 @@ private fun containsLayerId(layer: EditorLayer, targetId: String?): Boolean {
 private fun computeEffectiveNormalizedRect(
     contentNorm: RectF,
     liveCrop: ImageCropRect,
-    isBeingCropped: Boolean
+    isBeingCropped: Boolean,
+    flipHorizontal: Boolean = false
 ): RectF {
     val l: Float
     val t: Float
@@ -3184,10 +3213,15 @@ private fun computeEffectiveNormalizedRect(
         r = min(contentNorm.right, lc.right)
         b = min(contentNorm.bottom, lc.bottom)
     }
-    return if (r > l + 0.02f && b > t + 0.02f) {
+    val base = if (r > l + 0.02f && b > t + 0.02f) {
         RectF(l, t, r, b)
     } else {
         contentNorm
+    }
+    return if (flipHorizontal) {
+        RectF(1f - base.right, base.top, 1f - base.left, base.bottom)
+    } else {
+        base
     }
 }
 

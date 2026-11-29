@@ -57,6 +57,11 @@ import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FolderCopy
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.FlipToBack
+import androidx.compose.material.icons.rounded.FlipToFront
 import androidx.compose.material.icons.rounded.FontDownload
 import androidx.compose.material.icons.rounded.FormatBold
 import androidx.compose.material.icons.rounded.FormatItalic
@@ -64,6 +69,8 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LayersClear
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Save
@@ -826,7 +833,14 @@ fun TextToolPanel(
     onUpdateTextLayer: ((TextLayer) -> TextLayer) -> Unit,
     onUpdateTextLayerTransient: ((TextLayer) -> TextLayer) -> Unit = onUpdateTextLayer,
     onEndTransaction: () -> Unit = {},
-    isCompactImeMode: Boolean = false
+    isCompactImeMode: Boolean = false,
+    onNewTextDraft: (() -> Unit)? = null,
+    onOpenFontDrawer: (() -> Unit)? = null,
+    onOpenColorDrawer: (() -> Unit)? = null,
+    onDuplicateSelected: (() -> Unit)? = null,
+    onToFront: (() -> Unit)? = null,
+    onToBack: (() -> Unit)? = null,
+    onDeleteSelected: (() -> Unit)? = null
 ) {
     val activeStyle = selectedTextLayer ?: draftStyle
     val currentBoxValue = selectedTextLayer?.text ?: draftText
@@ -874,7 +888,95 @@ fun TextToolPanel(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Font | Stroke | B | Aa | Italic | Pill (no Size row here — Size lives inside Font tab)
+                if (selectedTextLayer != null && (onNewTextDraft != null || onOpenColorDrawer != null)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        onNewTextDraft?.let { action ->
+                            FilledTonalButton(
+                                onClick = action,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.testTag("text_new_draft_chip")
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("+ Text", fontSize = 12.sp)
+                            }
+                        }
+                        onOpenColorDrawer?.let { action ->
+                            FilledTonalButton(
+                                onClick = action,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.testTag("text_quick_color_chip")
+                            ) {
+                                Icon(Icons.Rounded.Palette, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Color", fontSize = 12.sp)
+                            }
+                        }
+                        onOpenFontDrawer?.let { action ->
+                            FilledTonalButton(
+                                onClick = action,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.testTag("text_quick_font_chip")
+                            ) {
+                                Icon(Icons.Rounded.FontDownload, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Fonts", fontSize = 12.sp)
+                            }
+                        }
+                        onDuplicateSelected?.let { action ->
+                            OutlinedButton(
+                                onClick = action,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.testTag("text_duplicate_chip")
+                            ) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Copy", fontSize = 12.sp)
+                            }
+                        }
+                        onToFront?.let { action ->
+                            OutlinedButton(
+                                onClick = action,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.testTag("text_to_front_chip")
+                            ) {
+                                Icon(Icons.Rounded.FlipToFront, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Front", fontSize = 12.sp)
+                            }
+                        }
+                        onToBack?.let { action ->
+                            OutlinedButton(
+                                onClick = action,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.testTag("text_to_back_chip")
+                            ) {
+                                Icon(Icons.Rounded.FlipToBack, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Back", fontSize = 12.sp)
+                            }
+                        }
+                        onDeleteSelected?.let { action ->
+                            OutlinedButton(
+                                onClick = action,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.testTag("text_delete_chip")
+                            ) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Delete", fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+
+                // Font | Stroke | B | Aa | Italic | Pill
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1037,7 +1139,8 @@ fun AdjustToolPanel(
     selectedImageLayer: ImageLayer?,
     onUpdateAdjustments: ((ImageAdjustments) -> ImageAdjustments) -> Unit,
     onResetAdjustments: () -> Unit,
-    onEndTransaction: () -> Unit = {}
+    onEndTransaction: () -> Unit = {},
+    onPickPhoto: (() -> Unit)? = null
 ) {
     var activeParam by remember { mutableStateOf(AdjustParam.EXPOSURE) }
 
@@ -1048,12 +1151,31 @@ fun AdjustToolPanel(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (selectedImageLayer == null) {
-            Text(
-                text = "Add or select a Photo",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 8.dp)
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Add or select a Photo",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+                onPickPhoto?.let { pick ->
+                    Button(
+                        onClick = pick,
+                        colors = ButtonDefaults.buttonColors(containerColor = StudioAzure),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("adjust_import_photo_button")
+                    ) {
+                        Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Import")
+                    }
+                }
+            }
         } else {
             val adj = selectedImageLayer.adjustments
             val currentVal = when (activeParam) {

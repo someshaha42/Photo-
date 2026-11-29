@@ -94,6 +94,13 @@ fun PixelForgeApp(viewModel: StudioViewModel = viewModel()) {
         if (uri != null) viewModel.applyFillMediaFromUri(uri)
     }
 
+    // Single Photo Picker for Background -> From Gallery
+    val bgImagePickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = PickVisualMedia()
+    ) { uri ->
+        if (uri != null) viewModel.applyBackgroundImageFromUri(uri)
+    }
+
     // SAF Multi-Document Picker for Custom Fonts (TTF, OTF, TTC, OTC, WOFF, WOFF2)
     val fontFilesLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = OpenMultipleDocuments()
@@ -151,6 +158,11 @@ fun PixelForgeApp(viewModel: StudioViewModel = viewModel()) {
                     },
                     onPickFillMediaDirect = {
                         fillMediaPickerLauncher.launch(
+                            PickVisualMediaRequest(PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    onPickBackgroundImageDirect = {
+                        bgImagePickerLauncher.launch(
                             PickVisualMediaRequest(PickVisualMedia.ImageOnly)
                         )
                     },

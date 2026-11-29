@@ -41,7 +41,6 @@ import com.example.model.ImageLayer
 import com.example.model.LayerAccentMode
 import com.example.model.ProjectDocument
 import com.example.model.TextLayer
-import com.example.model.TextStylePreset
 import com.example.ui.PendingImportPhoto
 import com.example.ui.StudioViewModel
 import com.example.ui.ToolDrawerTab
@@ -185,12 +184,12 @@ class ComposeRegressionTest {
         }
 
         composeRule.waitForIdle()
-        // Unselected main screen: Transform, Shapes, Draw are absent; Photo opens gallery directly
+        // Unselected main screen: Rotate, Shapes, Draw are absent; Photo opens gallery directly
         composeRule.onNodeWithTag("bottom_tool_photo").assertIsDisplayed()
         composeRule.onNodeWithTag("bottom_tool_text_plus").assertIsDisplayed()
         composeRule.onNodeWithTag("bottom_tool_shapes").assertDoesNotExist()
         composeRule.onNodeWithTag("bottom_tool_draw").assertDoesNotExist()
-        composeRule.onNodeWithTag("bottom_tool_transform").assertDoesNotExist()
+        composeRule.onNodeWithTag("bottom_tool_rotate").assertDoesNotExist()
 
         composeRule.onNodeWithTag("bottom_tool_photo").performClick()
         assertEquals(1, directPhotoPickCount)
@@ -213,7 +212,7 @@ class ComposeRegressionTest {
         composeRule.onNodeWithTag("top_lock_stretch_button").performClick()
         assertFalse(vm.transformLocks.value.stretchLocked)
 
-        // Enter Text mode -> + New is gone inside panel, main workspace tools hidden, text tools + Transform shown
+        // Enter Text mode -> + New is gone inside panel, main workspace tools hidden, text tools + Rotate shown
         composeRule.onNodeWithTag("bottom_tool_text_plus").performClick()
         composeRule.waitForIdle()
 
@@ -221,7 +220,7 @@ class ComposeRegressionTest {
         composeRule.onNodeWithTag("bottom_tool_edit_text").assertIsDisplayed()
         composeRule.onNodeWithTag("bottom_tool_color").assertIsDisplayed()
         composeRule.onNodeWithTag("bottom_tool_font").assertIsDisplayed()
-        composeRule.onNodeWithTag("bottom_tool_transform").assertIsDisplayed()
+        composeRule.onNodeWithTag("bottom_tool_rotate").assertIsDisplayed()
         composeRule.onNodeWithTag("bottom_tool_photo").assertDoesNotExist()
         composeRule.onNodeWithTag("bottom_tool_shapes").assertDoesNotExist()
         composeRule.onNodeWithTag("bottom_tool_draw").assertDoesNotExist()
@@ -310,7 +309,7 @@ class ComposeRegressionTest {
         composeRule.waitForIdle()
         // Bottom bar no longer contains Corner Pin, 3D, or a second pager page
         composeRule.onNodeWithTag("bottom_tool_edit_text").assertIsDisplayed()
-        composeRule.onNodeWithTag("bottom_tool_transform").assertIsDisplayed()
+        composeRule.onNodeWithTag("bottom_tool_rotate").assertIsDisplayed()
         composeRule.onNodeWithTag("bottom_tool_pager").assertDoesNotExist()
         composeRule.onNodeWithTag("bottom_tool_corner_pin").assertDoesNotExist()
         composeRule.onNodeWithTag("bottom_tool_3d").assertDoesNotExist()
@@ -672,7 +671,7 @@ class ComposeRegressionTest {
         }
 
         composeRule.waitForIdle()
-        val unwarpedDeleteBounds = composeRule.onNodeWithTag("selection_delete_cross_button").getBoundsInRoot()
+        val unwarpedDeleteBounds = composeRule.onNodeWithTag("selection_copy_button").getBoundsInRoot()
         val unwarpedZoomBounds = composeRule.onNodeWithTag("corner_zoom_icon_handle").getBoundsInRoot()
 
         composeRule.runOnUiThread {
@@ -681,7 +680,7 @@ class ComposeRegressionTest {
         }
         composeRule.waitForIdle()
 
-        val warpedDeleteBounds = composeRule.onNodeWithTag("selection_delete_cross_button").getBoundsInRoot()
+        val warpedDeleteBounds = composeRule.onNodeWithTag("selection_copy_button").getBoundsInRoot()
         val warpedZoomBounds = composeRule.onNodeWithTag("corner_zoom_icon_handle").getBoundsInRoot()
 
         assertTrue(
@@ -815,39 +814,10 @@ class ComposeRegressionTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("accent_card_outline").assertIsDisplayed()
 
-        // Transform panel exposes Position X/Y, Angle, Scale rulers, Mirroring (Flip H/V), Fit/Fill, Reset & Close (without duplicate Opacity)
-        composeRule.onNodeWithTag("bottom_tool_transform").performClick()
+        // Duplicate Opacity is removed from Rotate & Adjust
+        composeRule.onNodeWithTag("bottom_tool_rotate").performClick()
         composeRule.waitForIdle()
-        assertEquals(ToolDrawerTab.TRANSFORM, vm.activeToolDrawer.value)
-        composeRule.onNodeWithText("Transform").assertIsDisplayed()
-        composeRule.onNodeWithText("Position X : 0").assertIsDisplayed()
-        composeRule.onNodeWithTag("transform_ruler_pos_x").assertIsDisplayed()
-        composeRule.onNodeWithText("Position Y : 0").assertIsDisplayed()
-        composeRule.onNodeWithTag("transform_ruler_pos_y").assertIsDisplayed()
-        composeRule.onNodeWithText("Angle : 0.0").assertIsDisplayed()
-        composeRule.onNodeWithTag("transform_ruler_angle").assertIsDisplayed()
-        composeRule.onNodeWithText("Scale : 1.00").assertIsDisplayed()
-        composeRule.onNodeWithTag("transform_ruler_scale").assertIsDisplayed()
-        composeRule.onNodeWithTag("transform_flip_h_button").performScrollTo().assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
-        assertTrue((StudioViewModel.findLayerRecursive(vm.document.value.layers, textId) as TextLayer).flipH)
-        composeRule.onNodeWithTag("transform_flip_v_button").performScrollTo().assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
-        assertTrue((StudioViewModel.findLayerRecursive(vm.document.value.layers, textId) as TextLayer).flipV)
-        composeRule.onNodeWithTag("transform_fit_button").performScrollTo().assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("transform_fill_button").performScrollTo().assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("transform_reset_button").assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
-        val resetLayer = StudioViewModel.findLayerRecursive(vm.document.value.layers, textId) as TextLayer
-        assertFalse(resetLayer.flipH)
-        assertFalse(resetLayer.flipV)
-        assertEquals(1f, resetLayer.scale, 0.001f)
         assertEquals(0, composeRule.onAllNodesWithText("Opacity").fetchSemanticsNodes().size)
-        composeRule.onNodeWithTag("transform_close_button").performClick()
-        composeRule.waitForIdle()
-        assertEquals(ToolDrawerTab.NONE, vm.activeToolDrawer.value)
 
         // Open universal Top Bar Crop on TextLayer -> works without switching to Photo
         composeRule.onNodeWithTag("top_tool_crop").performClick()
@@ -1095,9 +1065,9 @@ class ComposeRegressionTest {
         )
         // TopBar and BottomDock controls remain mounted in-place (alpha=0f) and still clickable in Creator View
         composeRule.onNodeWithTag("top_add_button").assertExists()
-        composeRule.onNodeWithTag("bottom_tool_transform").performClick()
+        composeRule.onNodeWithTag("bottom_tool_rotate").performClick()
         composeRule.waitForIdle()
-        assertEquals(ToolDrawerTab.TRANSFORM, vm.activeToolDrawer.value)
+        assertEquals(ToolDrawerTab.ROTATE, vm.activeToolDrawer.value)
         assertTrue(vm.isCreatorViewActive.value)
 
         // Switching to Corner Pin in Creator View keeps handles interactive and exits Creator View on close
@@ -1232,82 +1202,6 @@ class ComposeRegressionTest {
         composeRule.onNodeWithTag("tool_drawer_drag_close_handle").performTouchInput { swipeDown() }
         composeRule.waitForIdle()
         assertEquals(ToolDrawerTab.NONE, vm.activeToolDrawer.value)
-    }
-
-    @Test
-    fun filterPresetTabAllRecentAndFavoritesWork() {
-        val vm = StudioViewModel(ApplicationProvider.getApplicationContext())
-        vm.createNewProject()
-        val textId = vm.addTextLayer("PRESET STUDIO")!!
-        vm.openToolDrawer(ToolDrawerTab.FILTER)
-
-        composeRule.setContent {
-            PixelForgeTheme {
-                EditorScreen(
-                    viewModel = vm,
-                    onNavigateBack = {},
-                    onPickPhotosDirect = {},
-                    onOpenFontLibrary = {}
-                )
-            }
-        }
-        composeRule.waitForIdle()
-
-        // Verify Preset tab is positioned right beside Accent tab inside Filter
-        val accentBounds = composeRule.onNodeWithTag("filter_tab_accent").getBoundsInRoot()
-        val presetTabBounds = composeRule.onNodeWithTag("filter_tab_preset").assertIsDisplayed().getBoundsInRoot()
-        assertTrue(
-            "Preset tab ($presetTabBounds) must sit beside Accent tab ($accentBounds)",
-            presetTabBounds.left >= accentBounds.right
-        )
-
-        // Open Preset tab -> Favorites, Recent, All + 2-column preset grid
-        composeRule.onNodeWithTag("filter_tab_preset").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("preset_subtab_favorites").assertIsDisplayed()
-        composeRule.onNodeWithTag("preset_subtab_recent").assertIsDisplayed()
-        composeRule.onNodeWithTag("preset_subtab_all").assertIsDisplayed()
-        composeRule.onNodeWithTag("preset_grid").assertIsDisplayed()
-
-        composeRule.onNodeWithTag("preset_card_none").assertIsDisplayed()
-        composeRule.onNodeWithTag("preset_card_hard_shadow").assertIsDisplayed()
-        composeRule.onNodeWithTag("preset_card_fisheye").assertIsDisplayed()
-        composeRule.onNodeWithTag("preset_card_block_offset").assertIsDisplayed()
-
-        // Apply Hard Shadow preset -> records in Recent and displays active Save button
-        composeRule.onNodeWithTag("preset_card_hard_shadow").performClick()
-        composeRule.waitForIdle()
-        val afterPreset = StudioViewModel.findLayerRecursive(vm.document.value.layers, textId) as TextLayer
-        assertEquals(TextStylePreset.HARD_SHADOW, afterPreset.preset)
-        assertTrue("hard_shadow" in vm.settings.value.recentPresetIds)
-
-        // Bookmark via Save active button -> visible under Favorites
-        composeRule.onNodeWithTag("preset_save_active_button").assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
-        assertTrue("hard_shadow" in vm.settings.value.favoritePresetIds)
-
-        composeRule.onNodeWithTag("preset_subtab_favorites").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("preset_card_hard_shadow").assertIsDisplayed()
-
-        // Unbookmark from card -> Favorites becomes empty
-        composeRule.onNodeWithTag("preset_bookmark_hard_shadow").performClick()
-        composeRule.waitForIdle()
-        assertFalse("hard_shadow" in vm.settings.value.favoritePresetIds)
-        composeRule.onNodeWithTag("preset_empty_state").assertIsDisplayed()
-
-        // Check Recent tab shows recently used preset
-        composeRule.onNodeWithTag("preset_subtab_recent").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("preset_card_hard_shadow").assertIsDisplayed()
-
-        // Switch back to All and select None -> clears preset
-        composeRule.onNodeWithTag("preset_subtab_all").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("preset_card_none").performClick()
-        composeRule.waitForIdle()
-        val cleared = StudioViewModel.findLayerRecursive(vm.document.value.layers, textId) as TextLayer
-        assertEquals(TextStylePreset.NONE, cleared.preset)
     }
 }
 
